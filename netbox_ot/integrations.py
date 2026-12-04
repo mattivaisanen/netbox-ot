@@ -10,8 +10,6 @@ other names logs an error instead of breaking OT pages.
 import logging
 
 from django.apps import apps
-from django.urls import NoReverseMatch, reverse
-from django.utils.http import urlencode
 
 logger = logging.getLogger('netbox_ot.integrations')
 
@@ -74,18 +72,11 @@ def review_status(obj):
 
 def exception_add_url(obj, finding_key):
     """A link that opens netbox-reviews' form for accepting this finding as an exception, or None."""
-    if reviews() is None:
+    public = reviews()
+    if public is None:
         return None
     try:
-        url = reverse('plugins:netbox_reviews:exception_add')
-    except NoReverseMatch:
+        return public.exception_add_url(obj, finding_key=finding_key, return_url=obj.get_absolute_url())
+    except Exception:
+        logger.exception('Could not build the exception link from netbox-reviews')
         return None
-    from django.contrib.contenttypes.models import ContentType
-
-    params = {
-        'assigned_object_type': ContentType.objects.get_for_model(obj).pk,
-        'assigned_object_id': obj.pk,
-        'finding_key': finding_key,
-        'return_url': obj.get_absolute_url(),
-    }
-    return f'{url}?{urlencode(params)}'

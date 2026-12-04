@@ -6,6 +6,6 @@
   <span class="badge text-bg-red">{{ row.label }}</span>
 {% endif %}
 {% if row.detail %}<span class="text-secondary small">{{ row.detail }}</span>{% endif %}
-{% if row.accept_url and perms.netbox_reviews.add_exception %}
+{% if row.accept_url and perms.netbox_reviews.add_riskexception %}
   <a href="{{ row.accept_url }}" class="btn btn-sm btn-outline-secondary ms-1">{% trans "Accept as exception" %}</a>
 {% endif %}
