@@ -53,7 +53,11 @@ class Plant:
 def flow(source, target, **fields):
     fields.setdefault('protocol', 'opc_ua')
     fields.setdefault('purpose', 'production_data')
-    data_flow = DataFlow(source=source, target=target, **fields)
+    data_flow = DataFlow(**fields)
+    if source is not None:
+        data_flow.source = source
+    if target is not None:
+        data_flow.target = target
     data_flow.full_clean()
     data_flow.save()
     return data_flow

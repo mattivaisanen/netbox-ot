@@ -141,6 +141,9 @@ class DirectionChoices(ChoiceSet):
 class PurposeChoices(ChoiceSet):
     key = 'DataFlow.purpose'
 
+    #: Flows with this purpose are listed as remote access. Keep it in a replacement list.
+    REMOTE_ACCESS = 'remote_access'
+
     CHOICES = [
         ('production_data', _('Production data')),
         ('file_transfer', _('File transfer')),
@@ -167,7 +170,7 @@ class FlowStatusChoices(ChoiceSet):
 
 
 class AccessMethodChoices(ChoiceSet):
-    key = 'RemoteAccess.method'
+    key = 'DataFlow.access_method'
 
     CHOICES = [
         ('vendor_vpn_router', _('Vendor VPN router')),

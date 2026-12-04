@@ -14,8 +14,6 @@ urlpatterns = [
     path('conduits/<int:pk>/', include(get_model_urls('netbox_ot', 'conduit'))),
     path('data-flows/', include(get_model_urls('netbox_ot', 'dataflow', detail=False))),
     path('data-flows/<int:pk>/', include(get_model_urls('netbox_ot', 'dataflow'))),
-    path('remote-access/', include(get_model_urls('netbox_ot', 'remoteaccess', detail=False))),
-    path('remote-access/<int:pk>/', include(get_model_urls('netbox_ot', 'remoteaccess'))),
 
     path('topology/', reports.TopologyView.as_view(), name='topology'),
     path('reports/zone-crossings/', reports.CrossingsReportView.as_view(), name='report_crossings'),

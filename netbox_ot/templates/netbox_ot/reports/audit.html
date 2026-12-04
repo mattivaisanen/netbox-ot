@@ -105,13 +105,13 @@
     <h2 class="card-header">{% trans "Remote access" %}</h2>
     <div class="table-responsive">
       <table class="table table-hover">
-        <thead><tr><th>{% trans "Remote access" %}</th><th>{% trans "Method" %}</th><th>{% trans "Enabled" %}</th><th>{% trans "Users" %}</th>{% if reviews_installed %}<th>{% trans "Review" %}</th>{% endif %}</tr></thead>
+        <thead><tr><th>{% trans "Data flow" %}</th><th>{% trans "Method" %}</th><th>{% trans "Enabled" %}</th><th>{% trans "Users" %}</th>{% if reviews_installed %}<th>{% trans "Review" %}</th>{% endif %}</tr></thead>
         <tbody>
           {% for row in remote_access %}
             <tr>
-              <td>{{ row.access|linkify }}</td>
-              <td>{{ row.access.get_method_display }}</td>
-              <td>{{ row.access.get_enabled_display }}</td>
+              <td>{{ row.flow|linkify }}</td>
+              <td>{{ row.flow.get_access_method_display|placeholder }}</td>
+              <td>{{ row.flow.get_access_enabled_display|placeholder }}</td>
               <td>{% for assignment in row.contacts %}{{ assignment.contact }} ({{ assignment.role }}){% if not forloop.last %}, {% endif %}{% empty %}{{ ''|placeholder }}{% endfor %}</td>
               {% if reviews_installed %}
                 <td>{% for review in row.review %}{{ review.policy_name }}: {% if review.last_reviewed %}{{ review.last_reviewed|isodate }}{% else %}{% trans "never" %}{% endif %}{% if review.overdue %} ({% trans "overdue" %}){% endif %}{% if not forloop.last %}<br>{% endif %}{% empty %}{{ ''|placeholder }}{% endfor %}</td>

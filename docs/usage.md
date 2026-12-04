@@ -27,10 +27,10 @@ knowledge is *Name only*, the operating notes come first. Its tabs:
 - **Network**: each member with its role, addresses on the machine network
   and on the plant network, and its zone; the system's NAT.
 - **Topology**: the system with its devices in the middle and its data
-  flows around it, grouped by the zone at the far end. Remote access paths
-  are drawn hop by hop below.
-- **Data flows** and **Remote access**: the records that touch the system
-  or its members.
+  flows around it, grouped by the zone at the far end.
+- **Data flows** and **Remote access**: the flows that touch the system or
+  its members; the remote access tab shows those with the remote access
+  purpose.
 
 ## Machine networks and reused addresses
 
@@ -66,7 +66,12 @@ the rules.
 
 A **data flow** is one kind of conversation, read as "source opens a
 connection to target". Each end is an OT system, a device, a virtual
-machine, a prefix or a zone. Use the system as the end when the servers
+machine, a prefix or a zone. An end outside the plant (a vendor's cloud
+service, a remote engineer) needs no NetBox object: leave the object empty
+and type its name under **Outside source** or **Outside target**. Mark the
+zones that stand for the outside world, such as Internet, as **Outside the
+plant**: ends given by name are in those zones, so a conduit to them can be
+checked. Use the system as the end when the servers
 behind it change more often than the machine; use a device when it matters
 which one (remote access to one HMI, a NAT target).
 
@@ -82,11 +87,14 @@ holes.
 
 ## Remote access
 
-One **remote access** record per way in: method, how it is enabled (always
-on, on request, key switch, disabled), the entry point device, the **path**
-as data flows from outside in (pick them in order), the procedure, and the
-users as contacts (Vendor support, Remote user). A hop that crosses zones
-without a conduit shows up in the same report as any other flow.
+Remote access is a data flow whose purpose is **Remote access**, usually
+from an end outside the plant to the support router, gateway or system it
+reaches. Its **Remote access** fields say how: the method, how it is
+switched on (always on, on request, key switch, disabled) and the procedure.
+Its users are contacts on the flow (Vendor support, Remote user). **Add
+remote access** on a system's Remote access tab starts one with the system
+as target. A remote access flow that crosses zones without a conduit shows
+up in the same report as any other flow.
 
 ## Reports
 
@@ -94,7 +102,7 @@ without a conduit shows up in the same report as any other flow.
 |---|---|
 | Zone Crossings | Flows between zones with no conduit or the wrong one, with **Add conduit** for the two zones. |
 | Documentation Gaps | Systems known by name only or partly, without a system owner, or out of vendor support. |
-| Remote Access Review | Every way in, how it is enabled, who uses it, and its review status with netbox-reviews. |
+| Remote Access | Every way in, how it is enabled, who uses it, and its review status with netbox-reviews. |
 | Conduit Overview | Every conduit with its zones, firewall, flows, and flows between the same zones that lack a conduit. |
 | Findings | Every open finding by kind. With netbox-reviews, **Accept as exception**; an accepted finding shows amber. |
 | Audit Report | For one site or zone: zone map, systems, flows crossing zones, remote access, exceptions and gaps, stamped with the date and your name. Print it or save it as PDF from the browser, or download the same sections as a ZIP of CSV files. |

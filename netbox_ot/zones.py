@@ -10,7 +10,9 @@ another subnet moves it to another zone without anyone touching the plugin.
 - a device or virtual machine: the zones of all its addresses;
 - an OT system: the zones of all its members;
 - a prefix: the zone of the most specific zoned prefix containing it;
-- a zone: itself.
+- a zone: itself;
+- an end outside the plant, given by name only: the zones marked "outside
+  the plant".
 
 ZoneResolver answers these with a few queries per page instead of a few per
 object: it loads every zoned prefix once, and loads the addresses of many
@@ -36,6 +38,7 @@ class ZoneResolver:
         self._device_zones = {}
         self._vm_zones = {}
         self._system_members = {}
+        self._outside = None
 
     # -- prefixes and addresses --------------------------------------------
 
@@ -163,13 +166,20 @@ class ZoneResolver:
         the target address when one is set, since that is the address the
         firewall sees.
         """
-        source = self.zones_of(flow.source)
+        source = self.outside_zones() if flow.source_external else self.zones_of(flow.source)
         if flow.target_address_id:
             zone = self.zone_of_ip(flow.target_address)
             target = frozenset((zone,)) if zone else self.zones_of(flow.target)
+        elif flow.target_external:
+            target = self.outside_zones()
         else:
             target = self.zones_of(flow.target)
         return source, target
+
+    def outside_zones(self):
+        if self._outside is None:
+            self._outside = frozenset(Zone.objects.filter(outside=True))
+        return self._outside
 
 
 def crossing(source_zones, target_zones):

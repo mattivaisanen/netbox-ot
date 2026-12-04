@@ -38,7 +38,7 @@ from .choices import (
     VendorSupportChoices,
     ZoneLevelChoices,
 )
-from .models import Conduit, DataFlow, OTSystem, RemoteAccess, Zone, flow_end_q
+from .models import Conduit, DataFlow, OTSystem, Zone, flow_end_q
 
 MARKDOWN_HELP = _('<a href="https://docs.netbox.dev/en/stable/reference/markdown/" target="_blank">Markdown</a>')
 
@@ -238,13 +238,16 @@ class ZoneForm(PrimaryModelForm):
     comments = CommentField()
 
     fieldsets = (
-        FieldSet('name', 'level', 'security_level_target', 'description', 'tags', name=_('Zone')),
+        FieldSet('name', 'level', 'security_level_target', 'outside', 'description', 'tags', name=_('Zone')),
         FieldSet('prefixes', name=_('Networks')),
     )
 
     class Meta:
         model = Zone
-        fields = ('name', 'level', 'security_level_target', 'prefixes', 'description', 'owner', 'comments', 'tags')
+        fields = (
+            'name', 'level', 'security_level_target', 'outside', 'prefixes', 'description', 'owner', 'comments',
+            'tags',
+        )
 
     def clean(self):
         super().clean()
@@ -275,7 +278,7 @@ class ZoneImportForm(PrimaryModelImportForm):
 
     class Meta:
         model = Zone
-        fields = ('name', 'level', 'security_level_target', 'description', 'owner', 'comments', 'tags')
+        fields = ('name', 'level', 'security_level_target', 'outside', 'description', 'owner', 'comments', 'tags')
 
 
 class ZoneFilterForm(PrimaryModelFilterSetForm):
@@ -347,10 +350,11 @@ class ConduitFilterForm(PrimaryModelFilterSetForm):
 class DataFlowForm(GenericObjectFormMixin, PrimaryModelForm):
     source = GenericObjectChoiceField(
         label=_('Source'), content_type_queryset=flow_end_types(), selector=True, hx_target_id='source',
-        help_text=_('The side that opens the connection.'),
+        required=False, help_text=_('The side that opens the connection.'),
     )
     target = GenericObjectChoiceField(
         label=_('Target'), content_type_queryset=flow_end_types(), selector=True, hx_target_id='target',
+        required=False,
     )
     target_address = DynamicModelChoiceField(
         label=_('Target address'), queryset=IPAddress.objects.all(), required=False, selector=True,
@@ -364,20 +368,26 @@ class DataFlowForm(GenericObjectFormMixin, PrimaryModelForm):
         label=_('Conduit'), queryset=Conduit.objects.all(), required=False,
         help_text=_('Needed when the ends are in different zones.'),
     )
+    procedure = forms.CharField(
+        label=_('Procedure'), required=False, widget=forms.Textarea(attrs={'rows': 4}),
+        help_text=_('How remote access is requested and switched on.') + ' ' + MARKDOWN_HELP,
+    )
     comments = CommentField()
 
     fieldsets = (
-        FieldSet('source', name=_('Source'), html_id='source'),
-        FieldSet('target', 'target_address', name=_('Target'), html_id='target'),
+        FieldSet('source', 'source_external', name=_('Source'), html_id='source'),
+        FieldSet('target', 'target_external', 'target_address', name=_('Target'), html_id='target'),
         FieldSet('protocol', 'ports', 'direction', 'purpose', 'needed_for_production', name=_('Conversation')),
+        FieldSet('access_method', 'access_enabled', 'procedure', name=_('Remote access')),
         FieldSet('conduit', 'status', 'description', 'tags', name=_('Details')),
     )
 
     class Meta:
         model = DataFlow
         fields = (
-            'target_address', 'protocol', 'ports', 'direction', 'purpose', 'needed_for_production', 'conduit',
-            'status', 'description', 'owner', 'comments', 'tags',
+            'source_external', 'target_external', 'target_address', 'protocol', 'ports', 'direction', 'purpose',
+            'needed_for_production', 'access_method', 'access_enabled', 'procedure', 'conduit', 'status',
+            'description', 'owner', 'comments', 'tags',
         )
 
 
@@ -390,25 +400,35 @@ class DataFlowBulkEditForm(PrimaryModelBulkEditForm):
     )
     conduit = DynamicModelChoiceField(label=_('Conduit'), queryset=Conduit.objects.all(), required=False)
     status = forms.ChoiceField(label=_('Status'), choices=add_blank_choice(FlowStatusChoices), required=False)
+    access_method = forms.ChoiceField(
+        label=_('Access method'), choices=add_blank_choice(AccessMethodChoices), required=False,
+    )
+    access_enabled = forms.ChoiceField(
+        label=_('Access enabled'), choices=add_blank_choice(AccessEnabledChoices), required=False,
+    )
     description = forms.CharField(label=_('Description'), max_length=200, required=False)
 
     model = DataFlow
     fieldsets = (
         FieldSet('protocol', 'direction', 'purpose', 'needed_for_production'),
+        FieldSet('access_method', 'access_enabled', name=_('Remote access')),
         FieldSet('conduit', 'status', 'description', name=_('Details')),
     )
-    nullable_fields = ('conduit', 'description', 'comments')
+    nullable_fields = ('conduit', 'access_method', 'access_enabled', 'description', 'comments')
 
 
 class DataFlowImportForm(PrimaryModelImportForm):
     source_type = CSVContentTypeField(
-        label=_('Source type'), queryset=flow_end_types(), help_text=_('Such as netbox_ot.otsystem or dcim.device'),
+        label=_('Source type'), queryset=flow_end_types(), required=False,
+        help_text=_('Such as netbox_ot.otsystem or dcim.device. Empty for an end outside the plant (source_external)'),
     )
-    target_type = CSVContentTypeField(label=_('Target type'), queryset=flow_end_types())
+    target_type = CSVContentTypeField(label=_('Target type'), queryset=flow_end_types(), required=False)
     protocol = CSVChoiceField(label=_('Protocol'), choices=ProtocolChoices)
     direction = CSVChoiceField(label=_('Data moves'), choices=DirectionChoices, required=False)
     purpose = CSVChoiceField(label=_('Purpose'), choices=PurposeChoices)
     status = CSVChoiceField(label=_('Status'), choices=FlowStatusChoices, required=False)
+    access_method = CSVChoiceField(label=_('Access method'), choices=AccessMethodChoices, required=False)
+    access_enabled = CSVChoiceField(label=_('Access enabled'), choices=AccessEnabledChoices, required=False)
     conduit = CSVModelChoiceField(
         label=_('Conduit'), queryset=Conduit.objects.all(), to_field_name='name', required=False,
     )
@@ -416,8 +436,9 @@ class DataFlowImportForm(PrimaryModelImportForm):
     class Meta:
         model = DataFlow
         fields = (
-            'source_type', 'source_id', 'target_type', 'target_id', 'protocol', 'ports', 'direction', 'purpose',
-            'needed_for_production', 'conduit', 'status', 'description', 'owner', 'comments', 'tags',
+            'source_type', 'source_id', 'source_external', 'target_type', 'target_id', 'target_external', 'protocol',
+            'ports', 'direction', 'purpose', 'needed_for_production', 'access_method', 'access_enabled', 'procedure',
+            'conduit', 'status', 'description', 'owner', 'comments', 'tags',
         )
 
     def clean(self):
@@ -434,7 +455,8 @@ class DataFlowFilterForm(PrimaryModelFilterSetForm):
     model = DataFlow
     fieldsets = (
         FieldSet('q', 'filter_id', 'tag'),
-        FieldSet('system_id', 'protocol', 'purpose', 'needed_for_production', name=_('Conversation')),
+        FieldSet('system_id', 'protocol', 'purpose', 'needed_for_production', 'outside', name=_('Conversation')),
+        FieldSet('access_method', 'access_enabled', name=_('Remote access')),
         FieldSet('conduit_id', 'status', name=_('Details')),
     )
     system_id = DynamicModelMultipleChoiceField(
@@ -445,103 +467,14 @@ class DataFlowFilterForm(PrimaryModelFilterSetForm):
     needed_for_production = forms.NullBooleanField(
         label=_('Needed for production'), required=False, widget=forms.Select(choices=BOOLEAN_WITH_BLANK_CHOICES),
     )
+    outside = forms.NullBooleanField(
+        label=_('Has an end outside the plant'), required=False,
+        widget=forms.Select(choices=BOOLEAN_WITH_BLANK_CHOICES),
+    )
+    access_method = forms.MultipleChoiceField(label=_('Access method'), choices=AccessMethodChoices, required=False)
+    access_enabled = forms.MultipleChoiceField(
+        label=_('Access enabled'), choices=AccessEnabledChoices, required=False,
+    )
     conduit_id = DynamicModelMultipleChoiceField(label=_('Conduit'), queryset=Conduit.objects.all(), required=False)
     status = forms.MultipleChoiceField(label=_('Status'), choices=FlowStatusChoices, required=False)
-    tag = TagFilterField(model)
-
-
-#
-# Remote access
-#
-
-class RemoteAccessForm(PrimaryModelForm):
-    systems = DynamicModelMultipleChoiceField(label=_('Systems'), queryset=OTSystem.objects.all(), required=False)
-    entry_point = DynamicModelChoiceField(
-        label=_('Entry point'), queryset=Device.objects.all(), required=False, selector=True,
-        help_text=_('Where the session enters the plant.'),
-    )
-    path = DynamicModelMultipleChoiceField(
-        label=_('Path'), queryset=DataFlow.objects.all(), required=False,
-        help_text=_('The data flows from outside to the target, picked in order.'),
-    )
-    procedure = forms.CharField(
-        label=_('Procedure'), required=False, widget=forms.Textarea(attrs={'rows': 5}),
-        help_text=_('How access is requested and switched on.') + ' ' + MARKDOWN_HELP,
-    )
-    comments = CommentField()
-
-    fieldsets = (
-        FieldSet('name', 'systems', 'method', 'enabled', 'description', 'tags', name=_('Remote access')),
-        FieldSet('entry_point', 'path', name=_('Path')),
-        FieldSet('procedure', name=_('Procedure')),
-    )
-
-    class Meta:
-        model = RemoteAccess
-        fields = (
-            'name', 'systems', 'method', 'enabled', 'entry_point', 'path', 'procedure', 'description', 'owner',
-            'comments', 'tags',
-        )
-
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        if self.instance.pk and not self.is_bound:
-            self.initial['path'] = [flow.pk for flow in self.instance.hops]
-
-    def _save_m2m(self):
-        # The path is saved here, in the order the flows were picked; Django's set() would lose it.
-        path = self.cleaned_data.pop('path', None)
-        super()._save_m2m()
-        if path is None:
-            return
-        order = [int(pk) for pk in self.data.getlist('path')] if hasattr(self.data, 'getlist') else []
-        flows = sorted(path, key=lambda flow: order.index(flow.pk) if flow.pk in order else len(order))
-        self.instance.path_hops.all().delete()
-        for position, flow in enumerate(flows):
-            self.instance.path_hops.create(data_flow=flow, position=position)
-
-
-class RemoteAccessBulkEditForm(PrimaryModelBulkEditForm):
-    method = forms.ChoiceField(label=_('Method'), choices=add_blank_choice(AccessMethodChoices), required=False)
-    enabled = forms.ChoiceField(label=_('Enabled'), choices=add_blank_choice(AccessEnabledChoices), required=False)
-    description = forms.CharField(label=_('Description'), max_length=200, required=False)
-
-    model = RemoteAccess
-    fieldsets = (FieldSet('method', 'enabled', 'description'),)
-    nullable_fields = ('description', 'comments')
-
-
-class RemoteAccessImportForm(PrimaryModelImportForm):
-    systems = CSVModelMultipleChoiceField(
-        label=_('Systems'), queryset=OTSystem.objects.all(), to_field_name='name', required=False,
-        help_text=_('OT system names, comma-separated and quoted'),
-    )
-    method = CSVChoiceField(label=_('Method'), choices=AccessMethodChoices)
-    enabled = CSVChoiceField(label=_('Enabled'), choices=AccessEnabledChoices, required=False)
-    entry_point = CSVModelChoiceField(
-        label=_('Entry point'), queryset=Device.objects.all(), to_field_name='name', required=False,
-    )
-
-    class Meta:
-        model = RemoteAccess
-        fields = (
-            'name', 'systems', 'method', 'enabled', 'entry_point', 'procedure', 'description', 'owner', 'comments',
-            'tags',
-        )
-
-
-class RemoteAccessFilterForm(PrimaryModelFilterSetForm):
-    model = RemoteAccess
-    fieldsets = (
-        FieldSet('q', 'filter_id', 'tag'),
-        FieldSet('system_id', 'method', 'enabled', 'entry_point_id', name=_('Remote access')),
-    )
-    system_id = DynamicModelMultipleChoiceField(
-        label=_('OT system'), queryset=OTSystem.objects.all(), required=False,
-    )
-    method = forms.MultipleChoiceField(label=_('Method'), choices=AccessMethodChoices, required=False)
-    enabled = forms.MultipleChoiceField(label=_('Enabled'), choices=AccessEnabledChoices, required=False)
-    entry_point_id = DynamicModelMultipleChoiceField(
-        label=_('Entry point'), queryset=Device.objects.all(), required=False,
-    )
     tag = TagFilterField(model)

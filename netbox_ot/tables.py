@@ -4,10 +4,14 @@ from django.utils.translation import gettext_lazy as _
 from netbox.tables import PrimaryModelTable, columns
 from tenancy.tables import TenancyColumnsMixin
 
-from .models import Conduit, DataFlow, OTSystem, RemoteAccess, Zone
+from .models import Conduit, DataFlow, OTSystem, Zone
 
 # Each table shows four or five columns by default; the rest can be added
 # with "Configure table".
+
+# A data flow end: its NetBox object, or the name of an end outside the plant.
+SOURCE = '{% if record.source %}{{ record.source|linkify }}{% else %}{{ record.source_external }}{% endif %}'
+TARGET = '{% if record.target %}{{ record.target|linkify }}{% else %}{{ record.target_external }}{% endif %}'
 
 
 class OTSystemTable(TenancyColumnsMixin, PrimaryModelTable):
@@ -73,8 +77,8 @@ class ConduitTable(PrimaryModelTable):
 
 class DataFlowTable(PrimaryModelTable):
     id = tables.Column(linkify=True, verbose_name=_('ID'))
-    source = tables.Column(linkify=True, orderable=False, verbose_name=_('Source'))
-    target = tables.Column(linkify=True, orderable=False, verbose_name=_('Target'))
+    source = tables.TemplateColumn(template_code=SOURCE, orderable=False, verbose_name=_('Source'))
+    target = tables.TemplateColumn(template_code=TARGET, orderable=False, verbose_name=_('Target'))
     target_address = tables.Column(linkify=True, verbose_name=_('Target address'))
     protocol = columns.ChoiceFieldColumn(verbose_name=_('Protocol'))
     ports = tables.Column(accessor='ports_display', orderable=False, verbose_name=_('Ports'))
@@ -83,29 +87,22 @@ class DataFlowTable(PrimaryModelTable):
     needed_for_production = columns.BooleanColumn(verbose_name=_('Needed'))
     conduit = tables.Column(linkify=True, verbose_name=_('Conduit'))
     status = columns.ChoiceFieldColumn(verbose_name=_('Status'))
+    access_method = columns.ChoiceFieldColumn(verbose_name=_('Access method'))
+    access_enabled = columns.ChoiceFieldColumn(verbose_name=_('Access enabled'))
     tags = columns.TagColumn(url_name='plugins:netbox_ot:dataflow_list')
 
     class Meta(PrimaryModelTable.Meta):
         model = DataFlow
         fields = (
             'pk', 'id', 'source', 'target', 'target_address', 'protocol', 'ports', 'direction', 'purpose',
-            'needed_for_production', 'conduit', 'status', 'description', 'tags', 'created', 'last_updated',
+            'needed_for_production', 'conduit', 'status', 'access_method', 'access_enabled', 'description', 'tags',
+            'created', 'last_updated',
         )
         default_columns = ('pk', 'id', 'source', 'target', 'protocol', 'purpose', 'conduit')
 
 
-class RemoteAccessTable(PrimaryModelTable):
-    name = tables.Column(linkify=True, verbose_name=_('Name'))
-    systems = columns.ManyToManyColumn(linkify_item=True, verbose_name=_('Systems'))
-    method = columns.ChoiceFieldColumn(verbose_name=_('Method'))
-    enabled = columns.ChoiceFieldColumn(verbose_name=_('Enabled'))
-    entry_point = tables.Column(linkify=True, verbose_name=_('Entry point'))
-    tags = columns.TagColumn(url_name='plugins:netbox_ot:remoteaccess_list')
+class RemoteAccessTable(DataFlowTable):
+    """Data flows whose purpose is remote access, with how each is switched on."""
 
-    class Meta(PrimaryModelTable.Meta):
-        model = RemoteAccess
-        fields = (
-            'pk', 'id', 'name', 'systems', 'method', 'enabled', 'entry_point', 'description', 'tags', 'created',
-            'last_updated',
-        )
-        default_columns = ('pk', 'name', 'systems', 'method', 'enabled', 'entry_point')
+    class Meta(DataFlowTable.Meta):
+        default_columns = ('pk', 'id', 'source', 'target', 'access_method', 'access_enabled', 'conduit')

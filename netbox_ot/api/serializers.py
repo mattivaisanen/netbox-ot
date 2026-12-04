@@ -26,7 +26,7 @@ from ..choices import (
     VendorSupportChoices,
     ZoneLevelChoices,
 )
-from ..models import Conduit, DataFlow, OTSystem, RemoteAccess, Zone, flow_end_q
+from ..models import Conduit, DataFlow, OTSystem, Zone, flow_end_q
 
 
 class OTSystemSerializer(NetBoxModelSerializer):
@@ -79,7 +79,7 @@ class ZoneSerializer(NetBoxModelSerializer):
     class Meta:
         model = Zone
         fields = (
-            'id', 'url', 'display_url', 'display', 'name', 'level', 'security_level_target', 'prefixes',
+            'id', 'url', 'display_url', 'display', 'name', 'level', 'security_level_target', 'outside', 'prefixes',
             'description', 'owner', 'comments', 'tags', 'custom_fields', 'created', 'last_updated',
         )
         brief_fields = ('id', 'url', 'display', 'name', 'description')
@@ -102,9 +102,13 @@ class ConduitSerializer(NetBoxModelSerializer):
 
 
 class DataFlowSerializer(NetBoxModelSerializer):
-    source_type = ContentTypeField(queryset=ContentType.objects.filter(flow_end_q()))
+    source_type = ContentTypeField(
+        queryset=ContentType.objects.filter(flow_end_q()), required=False, allow_null=True,
+    )
     source = GFKSerializerField(read_only=True)
-    target_type = ContentTypeField(queryset=ContentType.objects.filter(flow_end_q()))
+    target_type = ContentTypeField(
+        queryset=ContentType.objects.filter(flow_end_q()), required=False, allow_null=True,
+    )
     target = GFKSerializerField(read_only=True)
     target_address = IPAddressSerializer(nested=True, required=False, allow_null=True)
     protocol = ChoiceField(choices=ProtocolChoices)
@@ -112,35 +116,16 @@ class DataFlowSerializer(NetBoxModelSerializer):
     purpose = ChoiceField(choices=PurposeChoices)
     conduit = ConduitSerializer(nested=True, required=False, allow_null=True)
     status = ChoiceField(choices=FlowStatusChoices, required=False)
+    access_method = ChoiceField(choices=AccessMethodChoices, required=False, allow_blank=True)
+    access_enabled = ChoiceField(choices=AccessEnabledChoices, required=False, allow_blank=True)
 
     class Meta:
         model = DataFlow
         fields = (
-            'id', 'url', 'display_url', 'display', 'source_type', 'source_id', 'source', 'target_type', 'target_id',
-            'target', 'target_address', 'protocol', 'ports', 'direction', 'purpose', 'needed_for_production',
+            'id', 'url', 'display_url', 'display', 'source_type', 'source_id', 'source', 'source_external',
+            'target_type', 'target_id', 'target', 'target_external', 'target_address', 'protocol', 'ports',
+            'direction', 'purpose', 'needed_for_production', 'access_method', 'access_enabled', 'procedure',
             'conduit', 'status', 'description', 'owner', 'comments', 'tags', 'custom_fields', 'created',
             'last_updated',
         )
         brief_fields = ('id', 'url', 'display', 'protocol', 'description')
-
-
-class RemoteAccessSerializer(NetBoxModelSerializer):
-    systems = SerializedPKRelatedField(
-        queryset=OTSystem.objects.all(), serializer=OTSystemSerializer, nested=True, required=False, many=True,
-    )
-    method = ChoiceField(choices=AccessMethodChoices)
-    enabled = ChoiceField(choices=AccessEnabledChoices, required=False)
-    entry_point = DeviceSerializer(nested=True, required=False, allow_null=True)
-    path = serializers.SerializerMethodField(read_only=True)
-
-    class Meta:
-        model = RemoteAccess
-        fields = (
-            'id', 'url', 'display_url', 'display', 'name', 'systems', 'method', 'enabled', 'entry_point', 'path',
-            'procedure', 'description', 'owner', 'comments', 'tags', 'custom_fields', 'created', 'last_updated',
-        )
-        brief_fields = ('id', 'url', 'display', 'name', 'description')
-
-    def get_path(self, obj):
-        """The path's data flow IDs in order. Set it in the web UI."""
-        return [flow.pk for flow in obj.hops]

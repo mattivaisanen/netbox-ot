@@ -26,7 +26,7 @@ How the plugin is put together, and why.
 
 | Module | Responsibility |
 |---|---|
-| `models.py` | `OTSystem`, `Zone`, `Conduit`, `DataFlow`, `RemoteAccess` and their through tables (`SystemDevice`, `SystemVirtualMachine`, `ZonePrefix`, `ConduitDevice`, `RemoteAccessHop`). |
+| `models.py` | `OTSystem`, `Zone`, `Conduit`, `DataFlow` and their through tables (`SystemDevice`, `SystemVirtualMachine`, `ZonePrefix`, `ConduitDevice`). |
 | `zones.py` | `ZoneResolver`: which zones an address, device, VM, system or prefix is in. Loads all zoned prefixes once and addresses in bulk. |
 | `findings.py` | The finding keys and how each is found. `check_flows()` is the one pass over data flows. |
 | `integrations.py` | Optional netbox-reviews support: register findings, read exceptions and review status. |
@@ -58,17 +58,21 @@ small, and prefix containment across VRFs is awkward in one query.
 
 ## Data flow ends
 
-Ends are generic foreign keys limited to `models.FLOW_END_TYPES`. Flows at
+Ends are generic foreign keys limited to `models.FLOW_END_TYPES`, or a
+name for an end outside the plant (`DataFlow.clean()` wants exactly one per
+end, and at least one end in NetBox). Flows at
 an OT system or zone are deleted with it through `GenericRelation`; flows at
 a device, VM or prefix are deleted by a `pre_delete` receiver, one by one so
 each lands in the change log.
 
-## Remote access path
+## Remote access
 
-`RemoteAccess.path` goes through `RemoteAccessHop` with a `position`.
-`RemoteAccessForm._save_m2m()` stores the flows in the order they were
-submitted; Django's own `set()` would lose it. The REST API shows the path
-read-only.
+Remote access has no model of its own: it is a `DataFlow` whose purpose is
+`PurposeChoices.REMOTE_ACCESS`, with `access_method`, `access_enabled`,
+`procedure` and contacts. An end outside the plant has no object: its
+`*_type` and `*_id` are empty and `*_external` holds a name. `ZoneResolver`
+puts such an end in the zones marked `outside`. Migration 0003 moved the
+earlier remote access records onto data flows.
 
 ## Findings and netbox-reviews
 

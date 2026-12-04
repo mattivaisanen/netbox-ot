@@ -96,8 +96,8 @@
         <tr>
           <th scope="row">{% trans "Remote access" %}</th>
           <td>
-            {% for access in remote_accesses %}
-              {{ access|linkify }} {% badge access.get_enabled_display bg_color=access.get_enabled_color %}{% if not forloop.last %}<br>{% endif %}
+            {% for flow in remote_accesses %}
+              {{ flow|linkify }} {% badge flow.get_access_enabled_display bg_color=flow.get_access_enabled_color %}{% if not forloop.last %}<br>{% endif %}
             {% empty %}{{ ''|placeholder }}{% endfor %}
           </td>
         </tr>

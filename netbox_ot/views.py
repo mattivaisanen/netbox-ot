@@ -14,8 +14,9 @@ from netbox.views import generic
 from utilities.views import ConditionalLoginRequiredMixin, ViewTab, register_model_view
 
 from . import filtersets, findings, forms, integrations, tables, topology
+from .choices import PurposeChoices
 from .filtersets import flows_at_systems_q
-from .models import Conduit, DataFlow, OTSystem, RemoteAccess, Zone
+from .models import Conduit, DataFlow, OTSystem, Zone
 from .zones import ZoneResolver
 
 
@@ -53,7 +54,7 @@ class OTSystemView(generic.ObjectView):
             'zones': sorted(resolver.system_zones(instance.pk), key=lambda zone: (zone.level_rank, zone.name)),
             'member_count': instance.devices.count() + instance.virtual_machines.count(),
             'flow_count': flows.count(),
-            'remote_accesses': instance.remote_accesses.all(),
+            'remote_accesses': remote_access_flows([instance]).prefetch_related('source', 'target'),
             # What this system needs: targets of its production flows.
             'dependencies': [
                 flow.target for flow in DataFlow.objects.filter(
@@ -128,6 +129,7 @@ class OTSystemMembersView(generic.ObjectView):
             by_member.setdefault(('device', ip.assigned_object.device_id), []).append(ip)
         for ip in vm_addresses.prefetch_related('assigned_object'):
             by_member.setdefault(('virtualmachine', ip.assigned_object.virtual_machine_id), []).append(ip)
+
         def internal(ip):
             return bool(instance.internal_network_id) and ip.vrf_id == instance.internal_network_id
 
@@ -159,10 +161,7 @@ class OTSystemTopologyView(generic.ObjectView):
     tab = ViewTab(label=gettext_lazy('Topology'), weight=510)
 
     def get_extra_context(self, request, instance):
-        return {
-            'topology': topology.system_topology(instance),
-            'remote_accesses': instance.remote_accesses.select_related('entry_point'),
-        }
+        return {'topology': topology.system_topology(instance)}
 
 
 @register_model_view(OTSystem, 'flows', path='data-flows')
@@ -187,23 +186,32 @@ class OTSystemFlowsView(generic.ObjectChildrenView):
         return {'system_type': ContentType.objects.get_for_model(OTSystem)}
 
 
+def remote_access_flows(systems):
+    """Data flows with the remote access purpose at the systems or their members."""
+    return DataFlow.objects.filter(flows_at_systems_q(systems), purpose=PurposeChoices.REMOTE_ACCESS)
+
+
 @register_model_view(OTSystem, 'remote_access', path='remote-access')
 class OTSystemRemoteAccessView(generic.ObjectChildrenView):
+    """Remote access is a data flow with that purpose; this tab lists the system's."""
     queryset = OTSystem.objects.all()
-    child_model = RemoteAccess
+    child_model = DataFlow
     table = tables.RemoteAccessTable
-    filterset = filtersets.RemoteAccessFilterSet
-    filterset_form = forms.RemoteAccessFilterForm
+    filterset = filtersets.DataFlowFilterSet
+    filterset_form = forms.DataFlowFilterForm
     template_name = 'netbox_ot/otsystem_remoteaccess.html'
     tab = ViewTab(
-        label=gettext_lazy('Remote access'), weight=530, permission='netbox_ot.view_remoteaccess',
-        badge=lambda system: system.remote_accesses.count(),
+        label=gettext_lazy('Remote access'), weight=530, permission='netbox_ot.view_dataflow',
+        badge=lambda system: remote_access_flows([system]).count(),
     )
 
     def get_children(self, request, parent):
-        return RemoteAccess.objects.restrict(request.user, 'view').filter(systems=parent).select_related(
-            'entry_point',
-        ).prefetch_related('systems', 'tags')
+        return remote_access_flows([parent]).restrict(request.user, 'view').select_related(
+            'conduit', 'target_address',
+        ).prefetch_related('source', 'target', 'tags')
+
+    def get_extra_context(self, request, instance):
+        return {'system_type': ContentType.objects.get_for_model(OTSystem)}
 
 
 class InternalNetworkView(ConditionalLoginRequiredMixin, View):
@@ -414,7 +422,7 @@ class DataFlowView(generic.ObjectView):
             'source_zones': sorted(source_zones, key=str),
             'target_zones': sorted(target_zones, key=str),
             'findings': findings.with_exceptions(rows),
-            'remote_accesses': instance.remote_accesses.all(),
+            'contacts': _contacts_by_role(instance),
         }
 
 
@@ -449,70 +457,6 @@ class DataFlowBulkDeleteView(generic.BulkDeleteView):
     queryset = DataFlow.objects.all()
     filterset = filtersets.DataFlowFilterSet
     table = tables.DataFlowTable
-
-
-#
-# Remote access
-#
-
-@register_model_view(RemoteAccess, 'list', path='', detail=False)
-class RemoteAccessListView(generic.ObjectListView):
-    queryset = RemoteAccess.objects.select_related('entry_point').prefetch_related('systems', 'tags')
-    filterset = filtersets.RemoteAccessFilterSet
-    filterset_form = forms.RemoteAccessFilterForm
-    table = tables.RemoteAccessTable
-
-
-@register_model_view(RemoteAccess)
-class RemoteAccessView(generic.ObjectView):
-    queryset = RemoteAccess.objects.select_related('entry_point')
-
-    def get_extra_context(self, request, instance):
-        hops = instance.hops
-        resolver = ZoneResolver()
-        flagged = {
-            flow.pk: key for flow, key, _detail in findings.check_flows(
-                DataFlow.objects.filter(pk__in=[hop.pk for hop in hops]), resolver,
-            )
-        }
-        return {
-            'hops': [(hop, flagged.get(hop.pk)) for hop in hops],
-            'contacts': _contacts_by_role(instance),
-            'review_status': integrations.review_status(instance),
-        }
-
-
-@register_model_view(RemoteAccess, 'add', detail=False)
-@register_model_view(RemoteAccess, 'edit')
-class RemoteAccessEditView(generic.ObjectEditView):
-    queryset = RemoteAccess.objects.all()
-    form = forms.RemoteAccessForm
-
-
-@register_model_view(RemoteAccess, 'delete')
-class RemoteAccessDeleteView(generic.ObjectDeleteView):
-    queryset = RemoteAccess.objects.all()
-
-
-@register_model_view(RemoteAccess, 'bulk_import', path='import', detail=False)
-class RemoteAccessBulkImportView(generic.BulkImportView):
-    queryset = RemoteAccess.objects.all()
-    model_form = forms.RemoteAccessImportForm
-
-
-@register_model_view(RemoteAccess, 'bulk_edit', path='edit', detail=False)
-class RemoteAccessBulkEditView(generic.BulkEditView):
-    queryset = RemoteAccess.objects.all()
-    filterset = filtersets.RemoteAccessFilterSet
-    table = tables.RemoteAccessTable
-    form = forms.RemoteAccessBulkEditForm
-
-
-@register_model_view(RemoteAccess, 'bulk_delete', path='delete', detail=False)
-class RemoteAccessBulkDeleteView(generic.BulkDeleteView):
-    queryset = RemoteAccess.objects.all()
-    filterset = filtersets.RemoteAccessFilterSet
-    table = tables.RemoteAccessTable
 
 
 #

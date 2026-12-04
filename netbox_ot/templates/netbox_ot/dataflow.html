@@ -11,11 +11,19 @@
       <table class="table table-hover attr-table">
         <tr>
           <th scope="row">{% trans "Source" %}</th>
-          <td>{{ object.source|linkify|placeholder }} <span class="text-secondary small">{{ object.source_type.name }}{% for zone in source_zones %} · {{ zone|linkify }}{% endfor %}</span></td>
+          <td>
+            {% if object.source_external %}{{ object.source_external }} <span class="text-secondary small">{% trans "outside the plant" %}</span>
+            {% else %}{{ object.source|linkify|placeholder }} <span class="text-secondary small">{{ object.source_type.name }}</span>{% endif %}
+            <span class="text-secondary small">{% for zone in source_zones %} · {{ zone|linkify }}{% endfor %}</span>
+          </td>
         </tr>
         <tr>
           <th scope="row">{% trans "Target" %}</th>
-          <td>{{ object.target|linkify|placeholder }} <span class="text-secondary small">{{ object.target_type.name }}{% for zone in target_zones %} · {{ zone|linkify }}{% endfor %}</span></td>
+          <td>
+            {% if object.target_external %}{{ object.target_external }} <span class="text-secondary small">{% trans "outside the plant" %}</span>
+            {% else %}{{ object.target|linkify|placeholder }} <span class="text-secondary small">{{ object.target_type.name }}</span>{% endif %}
+            <span class="text-secondary small">{% for zone in target_zones %} · {{ zone|linkify }}{% endfor %}</span>
+          </td>
         </tr>
         <tr><th scope="row">{% trans "Target address" %}</th><td>{{ object.target_address|linkify|placeholder }}</td></tr>
         <tr><th scope="row">{% trans "Protocol" %}</th><td>{{ object.get_protocol_display }}{% if object.ports %} {{ object.ports_display }}{% endif %}</td></tr>
@@ -40,13 +48,22 @@
         </ul>
       </div>
     {% endif %}
-    {% if remote_accesses %}
+    {% if object.is_remote_access or object.access_method or object.access_enabled or object.procedure %}
       <div class="card">
-        <h2 class="card-header">{% trans "Part of remote access" %}</h2>
-        <ul class="list-group list-group-flush">
-          {% for access in remote_accesses %}<li class="list-group-item">{{ access|linkify }}</li>{% endfor %}
-        </ul>
+        <h2 class="card-header">{% trans "Remote access" %}</h2>
+        <table class="table table-hover attr-table">
+          <tr><th scope="row">{% trans "Method" %}</th><td>{{ object.get_access_method_display|placeholder }}</td></tr>
+          <tr>
+            <th scope="row">{% trans "Enabled" %}</th>
+            <td>{% if object.access_enabled %}{% badge object.get_access_enabled_display bg_color=object.get_access_enabled_color %}{% else %}{{ ''|placeholder }}{% endif %}</td>
+          </tr>
+        </table>
+        <div class="card-body">
+          {% if object.procedure %}{{ object.procedure|markdown }}{% else %}<span class="text-muted">{% trans "No procedure recorded." %}</span>{% endif %}
+        </div>
       </div>
+      {% include 'netbox_ot/inc/contacts.html' %}
+      {% include 'netbox_ot/inc/review_status.html' %}
     {% endif %}
     {% include 'inc/panels/custom_fields.html' %}
     {% plugin_right_page object %}

@@ -5,7 +5,7 @@ from django.urls import reverse
 
 from dcim.models import Location
 
-from ..models import Conduit, OTSystem, RemoteAccess
+from ..models import Conduit, OTSystem
 from .utils import Plant, flow, make_superuser
 
 
@@ -15,11 +15,11 @@ class PageTests(TestCase):
         self.client.force_login(make_superuser())
         self.conduit = Conduit.objects.create(name='C1', zone_a=self.plant.cell, zone_b=self.plant.operations)
         self.flow = flow(self.plant.server, self.plant.machine, conduit=self.conduit, ports=[4840])
-        flow(self.plant.gateway, self.plant.internet, protocol='openvpn', purpose='remote_access')
-        self.access = RemoteAccess.objects.create(
-            name='Vendor', method='vendor_vpn_router', entry_point=self.plant.gateway,
+        flow(self.plant.gateway, self.plant.internet, protocol='ntp', purpose='time_sync')
+        self.access = flow(
+            None, self.plant.gateway, source_external='Vendor portal', protocol='openvpn', purpose='remote_access',
+            access_method='vendor_cloud', access_enabled='key_switch',
         )
-        self.access.systems.set([self.plant.machine])
 
     def assertPage(self, url):
         response = self.client.get(url)
@@ -29,7 +29,7 @@ class PageTests(TestCase):
     def test_lists_and_details(self):
         for model, obj in (
             ('otsystem', self.plant.machine), ('zone', self.plant.cell), ('conduit', self.conduit),
-            ('dataflow', self.flow), ('remoteaccess', self.access),
+            ('dataflow', self.access),
         ):
             self.assertPage(reverse(f'plugins:netbox_ot:{model}_list'))
             self.assertPage(obj.get_absolute_url())

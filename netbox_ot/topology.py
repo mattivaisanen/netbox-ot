@@ -39,6 +39,7 @@ def end_label(obj):
 @dataclass
 class FlowBox:
     flow: object
+    #: The far end: a NetBox object, or the name of an end outside the plant.
     far: object
     #: "opens" from our side, or "opened by" the far end, as a short sentence.
     summary: str
@@ -49,12 +50,14 @@ class FlowBox:
 @dataclass
 class FlowGroup:
     zone: object
+    #: Ends outside the plant while no zone is marked "outside the plant".
+    outside: bool = False
     conduits: list = field(default_factory=list)
     boxes: list = field(default_factory=list)
 
     @property
-    def title(self):
-        return str(self.zone) if self.zone else None
+    def rank(self):
+        return (-1, '') if self.outside else (self.zone.level_rank, self.zone.name)
 
 
 def _summary(flow, ours_is_source, ours):
@@ -100,19 +103,24 @@ def system_topology(system, resolver=None):
         if source_ours and target_ours:
             inside.append(FlowBox(flow, flow.target, _summary(flow, True, flow.source), state))
             continue
-        ours, far = (flow.source, flow.target) if source_ours else (flow.target, flow.source)
+        ours = flow.source if source_ours else flow.target
+        far_external = flow.target_external if source_ours else flow.source_external
+        far = far_external or (flow.target if source_ours else flow.source)
         source_zones, target_zones = resolver.flow_zones(flow)
         far_zones = target_zones if source_ours else source_zones
         if not crossing(source_zones, target_zones):
             far_zones = frozenset()  # same zone: drawn next to the system, not in another zone's group
         zone = min(far_zones, key=lambda z: (z.level_rank, z.name)) if far_zones else None
-        group = groups.setdefault(zone.pk if zone else None, FlowGroup(zone))
+        if zone is None and far_external:
+            group = groups.setdefault('outside', FlowGroup(None, outside=True))
+        else:
+            group = groups.setdefault(zone.pk if zone else None, FlowGroup(zone))
         if flow.conduit and flow.conduit not in group.conduits:
             group.conduits.append(flow.conduit)
         group.boxes.append(FlowBox(flow, far, _summary(flow, source_ours, ours), state))
 
     same_zone = groups.pop(None, FlowGroup(None))
-    ordered = sorted(groups.values(), key=lambda g: (g.zone.level_rank, g.zone.name))
+    ordered = sorted(groups.values(), key=lambda g: g.rank)
     # Higher levels to the left, lower to the right, so the picture reads top-down like the zone map.
     middle = (len(ordered) + 1) // 2
     members = sorted(

@@ -1,7 +1,7 @@
 from netbox.api.viewsets import NetBoxModelViewSet
 
 from .. import filtersets
-from ..models import Conduit, DataFlow, OTSystem, RemoteAccess, Zone
+from ..models import Conduit, DataFlow, OTSystem, Zone
 from . import serializers
 
 
@@ -31,9 +31,3 @@ class DataFlowViewSet(NetBoxModelViewSet):
     )
     serializer_class = serializers.DataFlowSerializer
     filterset_class = filtersets.DataFlowFilterSet
-
-
-class RemoteAccessViewSet(NetBoxModelViewSet):
-    queryset = RemoteAccess.objects.select_related('entry_point').prefetch_related('systems', 'tags')
-    serializer_class = serializers.RemoteAccessSerializer
-    filterset_class = filtersets.RemoteAccessFilterSet

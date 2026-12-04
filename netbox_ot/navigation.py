@@ -27,7 +27,7 @@ menu = PluginMenu(
     groups=(
         (_('Systems'), (
             _item('otsystem', _('OT Systems')),
-            _item('remoteaccess', _('Remote Access')),
+            _report('report_remote_access', _('Remote Access'), 'netbox_ot.view_dataflow'),
         )),
         (_('Network'), (
             _item('zone', _('Zones')),
@@ -38,7 +38,6 @@ menu = PluginMenu(
         (_('Reports'), (
             _report('report_crossings', _('Zone Crossings'), 'netbox_ot.view_dataflow'),
             _report('report_gaps', _('Documentation Gaps'), 'netbox_ot.view_otsystem'),
-            _report('report_remote_access', _('Remote Access Review'), 'netbox_ot.view_remoteaccess'),
             _report('report_conduits', _('Conduit Overview'), 'netbox_ot.view_conduit'),
             _report('report_findings', _('Findings'), 'netbox_ot.view_otsystem'),
             _report('report_audit', _('Audit Report'), 'netbox_ot.view_otsystem'),

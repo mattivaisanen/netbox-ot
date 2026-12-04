@@ -17,21 +17,4 @@
     </div>
   </div>
 </div>
-{% if remote_accesses %}
-<div class="row mb-3">
-  <div class="col col-md-12">
-    <div class="card">
-      <h2 class="card-header">{% trans "Remote access paths" %}</h2>
-      <ul class="list-group list-group-flush">
-        {% for access in remote_accesses %}
-          <li class="list-group-item">
-            <div class="mb-2">{{ access|linkify }} {% badge access.get_enabled_display bg_color=access.get_enabled_color %}</div>
-            {% include 'netbox_ot/inc/access_path.html' %}
-          </li>
-        {% endfor %}
-      </ul>
-    </div>
-  </div>
-</div>
-{% endif %}
 {% endblock %}

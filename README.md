@@ -13,7 +13,7 @@ It answers the questions asked when a machine stops or an auditor calls:
 - **Which networks can reach the shop floor?** Zones and conduits in the
   IEC 62443 sense, data flows between systems, and a list of every flow that
   crosses zones without a conduit.
-- **How does the vendor get in?** Every way in from outside, hop by hop, with
+- **How does the vendor get in?** Every way in from outside, with
   how it is switched on and who uses it.
 
 ## What it adds
@@ -29,9 +29,10 @@ It answers the questions asked when a machine stops or an auditor calls:
 - **Conduits**: the allowed path between two zones and the firewall that
   enforces it.
 - **Data flows**: who opens a connection to whom, protocol, ports, purpose,
-  whether production needs it, and its conduit.
-- **Remote access**: method, how it is enabled, entry point, the path as
-  data flows, the procedure and its users.
+  whether production needs it, and its conduit. An end outside the plant,
+  such as a vendor's cloud service, is just a name.
+- **Remote access** is a data flow with that purpose: it also records the
+  method, how access is switched on, the procedure and its users.
 - **Create internal network**: the VRF and prefix for a machine's own LAN in
   one step, so machines that reuse the same addresses stay apart.
 - **Topology**: a tab on every system (its flows grouped by zone around its

@@ -8,11 +8,11 @@ endpoints: filtering, `brief`, bulk changes and the same permissions.
 | `/api/plugins/ot/systems/` | OT systems. `devices` and `virtual_machines` are lists of IDs when writing. |
 | `/api/plugins/ot/zones/` | Zones. `prefixes` is a list of prefix IDs. |
 | `/api/plugins/ot/conduits/` | Conduits. `enforced_by` is a list of device IDs. |
-| `/api/plugins/ot/data-flows/` | Data flows. Each end is `source_type` + `source_id` and `target_type` + `target_id`, with the type one of `netbox_ot.otsystem`, `netbox_ot.zone`, `dcim.device`, `virtualization.virtualmachine` or `ipam.prefix`. |
-| `/api/plugins/ot/remote-access/` | Remote access. `path` is read-only: the data flow IDs in order. Set the path in the web UI. |
+| `/api/plugins/ot/data-flows/` | Data flows, remote access included (`purpose` `remote_access`). Each end is `source_type` + `source_id` (or `target_type` + `target_id`), with the type one of `netbox_ot.otsystem`, `netbox_ot.zone`, `dcim.device`, `virtualization.virtualmachine` or `ipam.prefix`; or, outside the plant, a name in `source_external` (or `target_external`). |
 
 Useful filters: `systems/?location_id=`, `systems/?zone_id=`,
 `data-flows/?system_id=` (flows at a system or its members),
+`data-flows/?purpose=remote_access`, `data-flows/?outside=true`,
 `conduits/?zone_id=`.
 
 Example, a flow from a system to a device:

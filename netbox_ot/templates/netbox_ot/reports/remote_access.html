@@ -2,22 +2,28 @@
 {% load helpers i18n %}
 
 {% block content %}
-<p class="text-secondary">{% trans "Every way someone outside the plant can reach a system, how it is switched on, and who uses it." %}</p>
+<p class="text-secondary">
+  {% blocktrans trimmed %}
+    Every way someone outside the plant can reach a system: the data flows whose purpose is remote access, how each
+    is switched on, and who uses it.
+  {% endblocktrans %}
+</p>
 <div class="card">
   <div class="table-responsive">
     <table class="table table-hover">
       <thead>
         <tr>
-          <th>{% trans "Remote access" %}</th><th>{% trans "Systems" %}</th><th>{% trans "Enabled" %}</th>
-          <th>{% trans "Users" %}</th>{% if reviews_installed %}<th>{% trans "Review" %}</th>{% endif %}
+          <th>{% trans "Data flow" %}</th><th>{% trans "System" %}</th><th>{% trans "Method" %}</th>
+          <th>{% trans "Enabled" %}</th><th>{% trans "Users" %}</th>{% if reviews_installed %}<th>{% trans "Review" %}</th>{% endif %}
         </tr>
       </thead>
       <tbody>
         {% for row in rows %}
           <tr>
-            <td>{{ row.access|linkify }}<div class="small text-secondary">{{ row.access.get_method_display }}</div></td>
-            <td>{% for system in row.access.systems.all %}{{ system|linkify }}{% if not forloop.last %}, {% endif %}{% endfor %}</td>
-            <td>{% badge row.access.get_enabled_display bg_color=row.access.get_enabled_color %}</td>
+            <td>{{ row.flow|linkify }}{% if row.flow.conduit %}<div class="small text-secondary">{{ row.flow.conduit }}</div>{% endif %}</td>
+            <td>{{ row.system|linkify|placeholder }}</td>
+            <td>{{ row.flow.get_access_method_display|placeholder }}</td>
+            <td>{% if row.flow.access_enabled %}{% badge row.flow.get_access_enabled_display bg_color=row.flow.get_access_enabled_color %}{% else %}{{ ''|placeholder }}{% endif %}</td>
             <td>{% for assignment in row.contacts %}{{ assignment.contact|linkify }} <span class="small text-secondary">{{ assignment.role }}</span>{% if not forloop.last %}<br>{% endif %}{% empty %}{{ ''|placeholder }}{% endfor %}</td>
             {% if reviews_installed %}
               <td>
@@ -29,7 +35,7 @@
             {% endif %}
           </tr>
         {% empty %}
-          <tr><td colspan="5" class="text-muted">{% trans "No remote access recorded." %}</td></tr>
+          <tr><td colspan="6" class="text-muted">{% trans "No data flows with the remote access purpose." %}</td></tr>
         {% endfor %}
       </tbody>
     </table>

@@ -36,6 +36,14 @@ class ZoneTests(TestCase):
         data_flow = flow(self.plant.server, self.plant.machine, conduit=conduit)
         self.assertEqual(keys(data_flow), [findings.CONDUIT_MISMATCH])
 
+    def test_end_outside_the_plant_is_in_the_outside_zone(self):
+        data_flow = flow(None, self.plant.gateway, source_external='Vendor portal', purpose='remote_access')
+        # No zone is marked "outside the plant" yet: nothing to judge.
+        self.assertEqual(keys(data_flow), [])
+        self.plant.internet.outside = True
+        self.plant.internet.save()
+        self.assertEqual(keys(data_flow), [findings.FLOW_WITHOUT_CONDUIT])
+
     def test_flow_inside_one_zone_needs_no_conduit(self):
         data_flow = flow(self.plant.gateway, self.plant.plc)
         self.assertEqual(keys(data_flow), [])

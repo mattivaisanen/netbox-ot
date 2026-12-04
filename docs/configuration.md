@@ -27,8 +27,8 @@ list instead of replacing it.
 | `netbox_ot.OTSystem.status` | System status |
 | `netbox_ot.Zone.level` | Zone levels, top down (the zone map draws them in this order) |
 | `netbox_ot.DataFlow.protocol` | Protocols |
-| `netbox_ot.DataFlow.purpose` | Purposes |
-| `netbox_ot.RemoteAccess.method` | Remote access methods |
+| `netbox_ot.DataFlow.purpose` | Purposes (keep `remote_access`: those flows are the remote access list) |
+| `netbox_ot.DataFlow.access_method` | Remote access methods |
 
 ```python
 FIELD_CHOICES = {

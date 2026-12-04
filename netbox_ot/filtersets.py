@@ -24,7 +24,7 @@ from .choices import (
     VendorSupportChoices,
     ZoneLevelChoices,
 )
-from .models import Conduit, DataFlow, OTSystem, RemoteAccess, Zone
+from .models import Conduit, DataFlow, OTSystem, Zone
 
 
 class OTSystemFilterSet(TenancyFilterSet, PrimaryModelFilterSet):
@@ -83,7 +83,7 @@ class ZoneFilterSet(PrimaryModelFilterSet):
 
     class Meta:
         model = Zone
-        fields = ('id', 'name', 'security_level_target', 'description')
+        fields = ('id', 'name', 'security_level_target', 'outside', 'description')
 
     def search(self, queryset, name, value):
         if not value.strip():
@@ -121,6 +121,9 @@ class DataFlowFilterSet(PrimaryModelFilterSet):
     purpose = django_filters.MultipleChoiceFilter(choices=PurposeChoices)
     direction = django_filters.MultipleChoiceFilter(choices=DirectionChoices)
     status = django_filters.MultipleChoiceFilter(choices=FlowStatusChoices)
+    access_method = django_filters.MultipleChoiceFilter(choices=AccessMethodChoices)
+    access_enabled = django_filters.MultipleChoiceFilter(choices=AccessEnabledChoices)
+    outside = django_filters.BooleanFilter(method='filter_outside', label=_('Has an end outside the plant'))
     conduit_id = django_filters.ModelMultipleChoiceFilter(queryset=Conduit.objects.all(), label=_('Conduit (ID)'))
     source_type = ContentTypeFilter()
     target_type = ContentTypeFilter()
@@ -132,14 +135,21 @@ class DataFlowFilterSet(PrimaryModelFilterSet):
     class Meta:
         model = DataFlow
         fields = (
-            'id', 'source_type_id', 'source_id', 'target_type_id', 'target_id', 'target_address_id',
-            'needed_for_production', 'description',
+            'id', 'source_type_id', 'source_id', 'source_external', 'target_type_id', 'target_id', 'target_external',
+            'target_address_id', 'needed_for_production', 'description',
         )
 
     def search(self, queryset, name, value):
         if not value.strip():
             return queryset
-        return queryset.filter(Q(description__icontains=value) | Q(comments__icontains=value))
+        return queryset.filter(
+            Q(description__icontains=value) | Q(comments__icontains=value) | Q(source_external__icontains=value)
+            | Q(target_external__icontains=value) | Q(procedure__icontains=value)
+        )
+
+    def filter_outside(self, queryset, name, value):
+        outside = ~Q(source_external='') | ~Q(target_external='')
+        return queryset.filter(outside) if value else queryset.exclude(outside)
 
     def filter_system(self, queryset, name, value):
         if not value:
@@ -165,25 +175,3 @@ def flows_at_systems_q(systems, ends=('source', 'target')):
         for end in ends:
             query |= Q(**{f'{end}_type': content_type, f'{end}_id__in': ids})
     return query
-
-
-class RemoteAccessFilterSet(PrimaryModelFilterSet):
-    method = django_filters.MultipleChoiceFilter(choices=AccessMethodChoices)
-    enabled = django_filters.MultipleChoiceFilter(choices=AccessEnabledChoices)
-    system_id = django_filters.ModelMultipleChoiceFilter(
-        field_name='systems', queryset=OTSystem.objects.all(), label=_('OT system (ID)'),
-    )
-    entry_point_id = django_filters.ModelMultipleChoiceFilter(
-        queryset=Device.objects.all(), label=_('Entry point (ID)'),
-    )
-
-    class Meta:
-        model = RemoteAccess
-        fields = ('id', 'name', 'description')
-
-    def search(self, queryset, name, value):
-        if not value.strip():
-            return queryset
-        return queryset.filter(
-            Q(name__icontains=value) | Q(description__icontains=value) | Q(procedure__icontains=value)
-        )

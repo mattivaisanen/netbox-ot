@@ -5,8 +5,9 @@ The plugin's models.
   member devices and virtual machines.
 - Zone: networks (prefixes) that share a security level.
 - Conduit: the allowed path between two zones and what enforces it.
-- DataFlow: one kind of conversation between two ends.
-- RemoteAccess: one way someone outside the plant reaches a system.
+- DataFlow: one kind of conversation between two ends. A flow whose
+  purpose is remote access also says how that access is switched on; an
+  end outside the plant (a vendor's cloud service) is just a name.
 
 Every foreign key to a NetBox table is made without a database constraint
 (db_constraint=False). While the plugin is installed Django still applies
@@ -194,6 +195,10 @@ class Zone(PrimaryModel):
         verbose_name=_('level'), max_length=10, choices=ZoneLevelChoices, blank=True,
         help_text=_('Purdue level, for sorting and the zone map.'),
     )
+    outside = models.BooleanField(
+        verbose_name=_('outside the plant'), default=False,
+        help_text=_('Such as Internet. Data flow ends outside the plant, given by name only, are in this zone.'),
+    )
     security_level_target = models.PositiveSmallIntegerField(
         verbose_name=_('target security level'), blank=True, null=True,
         validators=(MinValueValidator(0), MaxValueValidator(4)), help_text=_('SL-T, 0 to 4.'),
@@ -280,21 +285,32 @@ class ConduitDevice(models.Model):
         )
 
 
-class DataFlow(PrimaryModel):
+class DataFlow(ContactsMixin, PrimaryModel):
     """
     One kind of conversation, read as "source opens a connection to target".
-    Each end is an OT system, a device, a virtual machine, a prefix or a zone.
+    Each end is an OT system, a device, a virtual machine, a prefix or a zone,
+    or, outside the plant, only a name (`source_external`, `target_external`).
     """
     source_type = _netbox_fk(
         'contenttypes.ContentType', models.PROTECT, related_name='+', limit_choices_to=flow_end_q,
+        blank=True, null=True,
     )
-    source_id = models.PositiveBigIntegerField()
+    source_id = models.PositiveBigIntegerField(blank=True, null=True)
     source = GenericForeignKey(ct_field='source_type', fk_field='source_id')
+    source_external = models.CharField(
+        verbose_name=_('outside source'), max_length=100, blank=True,
+        help_text=_('An end outside the plant with no NetBox object, such as a vendor\'s cloud service.'),
+    )
     target_type = _netbox_fk(
         'contenttypes.ContentType', models.PROTECT, related_name='+', limit_choices_to=flow_end_q,
+        blank=True, null=True,
     )
-    target_id = models.PositiveBigIntegerField()
+    target_id = models.PositiveBigIntegerField(blank=True, null=True)
     target = GenericForeignKey(ct_field='target_type', fk_field='target_id')
+    target_external = models.CharField(
+        verbose_name=_('outside target'), max_length=100, blank=True,
+        help_text=_('An end outside the plant with no NetBox object, such as a vendor\'s cloud service.'),
+    )
     target_address = _netbox_fk(
         'ipam.IPAddress', models.SET_NULL, related_name='ot_flows', blank=True, null=True,
         verbose_name=_('target address'), help_text=_('The address actually dialled, such as a NAT outside address.'),
@@ -318,10 +334,22 @@ class DataFlow(PrimaryModel):
     status = models.CharField(
         verbose_name=_('status'), max_length=20, choices=FlowStatusChoices, default=FlowStatusChoices.ACTIVE,
     )
+    # Remote access: filled in when the purpose is remote access.
+    access_method = models.CharField(
+        verbose_name=_('access method'), max_length=30, choices=AccessMethodChoices, blank=True,
+    )
+    access_enabled = models.CharField(
+        verbose_name=_('access enabled'), max_length=20, choices=AccessEnabledChoices, blank=True,
+        help_text=_('How remote access is switched on.'),
+    )
+    procedure = models.TextField(
+        verbose_name=_('procedure'), blank=True,
+        help_text=_('How remote access is requested and switched on. Markdown.'),
+    )
 
     clone_fields = (
-        'source_type', 'source_id', 'target_type', 'protocol', 'direction', 'purpose', 'needed_for_production',
-        'conduit', 'status',
+        'source_type', 'source_id', 'source_external', 'target_type', 'target_external', 'protocol', 'direction',
+        'purpose', 'needed_for_production', 'conduit', 'status', 'access_method', 'access_enabled',
     )
 
     class Meta:
@@ -334,69 +362,42 @@ class DataFlow(PrimaryModel):
         )
 
     def __str__(self):
-        return f'{self.source or "?"} › {self.target or "?"} ({self.get_protocol_display()})'
+        return f'{self.source_label} › {self.target_label} ({self.get_protocol_display()})'
 
     def clean(self):
         super().clean()
+        errors = {}
+        for end in ('source', 'target'):
+            has_object = getattr(self, f'{end}_type_id') is not None and getattr(self, f'{end}_id') is not None
+            external = getattr(self, f'{end}_external')
+            if has_object == bool(external):
+                errors[f'{end}_external'] = _('Pick an object, or name an end outside the plant, not both.') \
+                    if has_object else _('Pick an object, or name an end outside the plant.')
+        if not errors and self.source_external and self.target_external:
+            errors['target_external'] = _('At least one end must be in NetBox.')
+        if errors:
+            raise ValidationError(errors)
         if self.source_type_id and self.source_type_id == self.target_type_id and self.source_id == self.target_id:
             raise ValidationError(_('Source and target must be different.'))
+
+    @property
+    def source_label(self):
+        return str(self.source) if self.source_type_id else self.source_external or '?'
+
+    @property
+    def target_label(self):
+        return str(self.target) if self.target_type_id else self.target_external or '?'
+
+    @property
+    def is_remote_access(self):
+        return self.purpose == PurposeChoices.REMOTE_ACCESS
 
     def get_status_color(self):
         return FlowStatusChoices.colors.get(self.status)
 
+    def get_access_enabled_color(self):
+        return AccessEnabledChoices.colors.get(self.access_enabled)
+
     @property
     def ports_display(self):
         return ', '.join(str(port) for port in self.ports)
-
-
-class RemoteAccess(ContactsMixin, PrimaryModel):
-    """One way someone outside the plant reaches one or more systems."""
-    name = models.CharField(verbose_name=_('name'), max_length=100, unique=True)
-    systems = models.ManyToManyField(
-        to=OTSystem, related_name='remote_accesses', blank=True, verbose_name=_('systems'),
-        help_text=_('What it reaches.'),
-    )
-    method = models.CharField(verbose_name=_('method'), max_length=30, choices=AccessMethodChoices)
-    enabled = models.CharField(
-        verbose_name=_('enabled'), max_length=20, choices=AccessEnabledChoices,
-        default=AccessEnabledChoices.ON_REQUEST,
-    )
-    entry_point = _netbox_fk(
-        'dcim.Device', models.SET_NULL, related_name='+', blank=True, null=True, verbose_name=_('entry point'),
-        help_text=_('Where the session enters the plant.'),
-    )
-    path = models.ManyToManyField(
-        to=DataFlow, through='RemoteAccessHop', related_name='remote_accesses', blank=True, verbose_name=_('path'),
-        help_text=_('The data flows from outside to the target, in order.'),
-    )
-    procedure = models.TextField(
-        verbose_name=_('procedure'), blank=True, help_text=_('How access is requested and switched on. Markdown.'),
-    )
-
-    class Meta:
-        ordering = ('name',)
-        verbose_name = _('remote access')
-        verbose_name_plural = _('remote access')
-
-    def __str__(self):
-        return self.name
-
-    def get_enabled_color(self):
-        return AccessEnabledChoices.colors.get(self.enabled)
-
-    @property
-    def hops(self):
-        """The path's data flows in order."""
-        return [hop.data_flow for hop in self.path_hops.select_related('data_flow').order_by('position')]
-
-
-class RemoteAccessHop(models.Model):
-    remote_access = models.ForeignKey(to=RemoteAccess, on_delete=models.CASCADE, related_name='path_hops')
-    data_flow = models.ForeignKey(to=DataFlow, on_delete=models.CASCADE, related_name='+')
-    position = models.PositiveSmallIntegerField(default=0)
-
-    class Meta:
-        ordering = ('position',)
-        constraints = (
-            models.UniqueConstraint(fields=('remote_access', 'data_flow'), name='netbox_ot_remoteaccesshop_unique'),
-        )
