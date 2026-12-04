@@ -1,0 +1,13 @@
+{% extends 'generic/object_children.html' %}
+{% load helpers %}
+{% load i18n %}
+
+{% block content %}
+  {% if zone_map.bands %}
+    <div class="card mb-3">
+      <h2 class="card-header">{% trans "Zones" %}</h2>
+      <div class="card-body">{% include 'netbox_ot/inc/zone_map.html' %}</div>
+    </div>
+  {% endif %}
+  {{ block.super }}
+{% endblock %}

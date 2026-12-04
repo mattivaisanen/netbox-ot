@@ -1,0 +1,8 @@
+{% load helpers i18n %}
+<div class="mb-3">
+  <div class="text-secondary small fw-bold text-uppercase mb-1">
+    {{ group.zone|linkify }}
+    {% if group.conduits %} · {% trans "via" %} {% for conduit in group.conduits %}{{ conduit|linkify }}{% if not forloop.last %}, {% endif %}{% endfor %}{% endif %}
+  </div>
+  {% for box in group.boxes %}{% include 'netbox_ot/inc/flow_box.html' %}{% endfor %}
+</div>

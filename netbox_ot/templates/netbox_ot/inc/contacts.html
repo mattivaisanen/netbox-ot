@@ -1,0 +1,25 @@
+{% load helpers i18n %}
+<div class="card">
+  <h2 class="card-header">
+    {% trans "Contacts" %}
+    {% if perms.tenancy.add_contactassignment %}
+      <div class="card-actions">
+        <a href="{% url 'tenancy:contactassignment_add' %}?object_type={{ object|content_type_id }}&object_id={{ object.pk }}&return_url={{ object.get_absolute_url }}" class="btn btn-ghost-primary btn-sm">
+          <i class="mdi mdi-plus-thick" aria-hidden="true"></i> {% trans "Add" %}
+        </a>
+      </div>
+    {% endif %}
+  </h2>
+  {% if contacts %}
+    <table class="table table-hover attr-table">
+      {% for assignment in contacts %}
+        <tr>
+          <th scope="row">{{ assignment.role|placeholder }}</th>
+          <td>{{ assignment.contact|linkify }}</td>
+        </tr>
+      {% endfor %}
+    </table>
+  {% else %}
+    <div class="card-body text-muted">{% trans "None" %}</div>
+  {% endif %}
+</div>

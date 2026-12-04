@@ -1,0 +1,29 @@
+# Changelog
+
+## Unreleased
+
+New:
+
+- OT systems with member devices and virtual machines, internal network,
+  gateway, kind, status, criticality, knowledge level, vendor support,
+  operating and recovery notes, and contacts by role. Contact roles System
+  owner, Technical responsible, Production responsible, Vendor support and
+  Remote user are added on install.
+- Zones made of prefixes, conduits between zones, and data flows between
+  OT systems, devices, virtual machines, prefixes and zones.
+- Remote access records with method, how access is enabled, entry point,
+  path, procedure and users.
+- **Create internal network** on a system: makes the VRF and prefix for a
+  machine's own LAN and puts the prefix in a zone.
+- Topology tab on each system and **OT → Topology** with the plant-wide
+  zone map.
+- Reports: zone crossings without conduit, documentation gaps, remote
+  access, conduits, findings, and a printable audit report per site or
+  zone with a ZIP of CSV files.
+- OT system and zone shown on device, virtual machine, prefix and VRF
+  pages; an **OT systems** tab on locations.
+- With netbox-reviews installed: accept a finding as an exception, and see
+  review status on systems and remote access.
+- REST API for all objects, and `netbox_ot.public` for other plugins
+  (API version 1).
+- `prepare_ot_uninstall` command for removing the plugin cleanly.

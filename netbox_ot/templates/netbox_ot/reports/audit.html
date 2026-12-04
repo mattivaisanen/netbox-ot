@@ -1,0 +1,154 @@
+{% extends 'netbox_ot/reports/_report.html' %}
+{% load helpers i18n %}
+
+{% block report_controls %}
+  {% if scope %}
+    <button type="button" class="btn btn-outline-secondary" onclick="window.print()">
+      <i class="mdi mdi-printer" aria-hidden="true"></i> {% trans "Print or save as PDF" %}
+    </button>
+    <a href="?{% if site %}site_id={{ site.pk }}{% else %}zone_id={{ zone.pk }}{% endif %}&format=zip" class="btn btn-outline-secondary">
+      <i class="mdi mdi-folder-zip-outline" aria-hidden="true"></i> {% trans "CSV files (ZIP)" %}
+    </a>
+  {% endif %}
+{% endblock %}
+
+{% block content %}
+<div class="card d-print-none mb-3">
+  <div class="card-body">
+    <form method="get" class="d-flex flex-wrap gap-2 align-items-end">
+      <div>
+        <label class="form-label" for="audit-site">{% trans "Site" %}</label>
+        <select id="audit-site" name="site_id" class="form-select">
+          <option value="">---------</option>
+          {% for item in sites %}<option value="{{ item.pk }}"{% if item == site %} selected{% endif %}>{{ item }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="pb-2 text-secondary">{% trans "or" %}</div>
+      <div>
+        <label class="form-label" for="audit-zone">{% trans "Zone" %}</label>
+        <select id="audit-zone" name="zone_id" class="form-select">
+          <option value="">---------</option>
+          {% for item in zones %}<option value="{{ item.pk }}"{% if item == zone and not site %} selected{% endif %}>{{ item }}</option>{% endfor %}
+        </select>
+      </div>
+      <button type="submit" class="btn btn-primary">{% trans "Make report" %}</button>
+    </form>
+  </div>
+</div>
+
+{% if scope %}
+  <div class="card">
+    <h2 class="card-header">{% trans "Scope" %}</h2>
+    <table class="table attr-table">
+      <tr><th scope="row">{% if site %}{% trans "Site" %}{% else %}{% trans "Zone" %}{% endif %}</th><td>{{ scope }}</td></tr>
+      <tr><th scope="row">{% trans "Made" %}</th><td>{{ made_at|isodatetime:"minutes" }}</td></tr>
+      <tr><th scope="row">{% trans "Made by" %}</th><td>{{ made_by }}</td></tr>
+    </table>
+    <div class="card-footer small text-secondary">{% trans "The state on the date above. Keep the printed or saved copy as the record of this audit." %}</div>
+  </div>
+
+  <div class="card">
+    <h2 class="card-header">{% trans "Zones and conduits" %}</h2>
+    <div class="card-body">{% include 'netbox_ot/inc/zone_map.html' %}</div>
+  </div>
+
+  <div class="card">
+    <h2 class="card-header">{% trans "OT systems" %}</h2>
+    <div class="table-responsive">
+      <table class="table table-hover">
+        <thead><tr><th>{% trans "System" %}</th><th>{% trans "Kind" %}</th><th>{% trans "Location" %}</th><th>{% trans "Criticality" %}</th><th>{% trans "Knowledge" %}</th><th>{% trans "Vendor support" %}</th><th>{% trans "Owner" %}</th></tr></thead>
+        <tbody>
+          {% for row in systems %}
+            <tr>
+              <td>{{ row.system|linkify }}</td>
+              <td>{{ row.system.get_kind_display }}</td>
+              <td>{{ row.system.location|default:row.system.site }}</td>
+              <td>{{ row.system.get_criticality_display }}</td>
+              <td>{{ row.system.get_knowledge_display }}</td>
+              <td>{{ row.system.get_vendor_support_display }}</td>
+              <td>{{ row.owner|linkify|placeholder }}</td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="7" class="text-muted">{% trans "None" %}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2 class="card-header">{% trans "Data flows crossing zones" %}</h2>
+    <div class="table-responsive">
+      <table class="table table-hover">
+        <thead><tr><th>{% trans "Data flow" %}</th><th>{% trans "From" %}</th><th>{% trans "To" %}</th><th>{% trans "Conduit" %}</th><th>{% trans "Finding" %}</th></tr></thead>
+        <tbody>
+          {% for row in crossings %}
+            <tr>
+              <td>{{ row.flow|linkify }}</td>
+              <td>{{ row.source_zones|join:", " }}</td>
+              <td>{{ row.target_zones|join:", " }}</td>
+              <td>{{ row.flow.conduit|linkify|placeholder }}</td>
+              <td>
+                {% if row.exception %}<span class="badge text-bg-orange">{{ row.finding }}</span> {{ row.exception }}
+                {% elif row.finding %}<span class="badge text-bg-red">{{ row.finding }}</span>{% endif %}
+              </td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="5" class="text-muted">{% trans "None" %}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2 class="card-header">{% trans "Remote access" %}</h2>
+    <div class="table-responsive">
+      <table class="table table-hover">
+        <thead><tr><th>{% trans "Remote access" %}</th><th>{% trans "Method" %}</th><th>{% trans "Enabled" %}</th><th>{% trans "Users" %}</th>{% if reviews_installed %}<th>{% trans "Review" %}</th>{% endif %}</tr></thead>
+        <tbody>
+          {% for row in remote_access %}
+            <tr>
+              <td>{{ row.access|linkify }}</td>
+              <td>{{ row.access.get_method_display }}</td>
+              <td>{{ row.access.get_enabled_display }}</td>
+              <td>{% for assignment in row.contacts %}{{ assignment.contact }} ({{ assignment.role }}){% if not forloop.last %}, {% endif %}{% empty %}{{ ''|placeholder }}{% endfor %}</td>
+              {% if reviews_installed %}
+                <td>{% for review in row.review %}{{ review.policy_name }}: {% if review.last_reviewed %}{{ review.last_reviewed|isodate }}{% else %}{% trans "never" %}{% endif %}{% if review.overdue %} ({% trans "overdue" %}){% endif %}{% if not forloop.last %}<br>{% endif %}{% empty %}{{ ''|placeholder }}{% endfor %}</td>
+              {% endif %}
+            </tr>
+          {% empty %}
+            <tr><td colspan="5" class="text-muted">{% trans "None" %}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  {% if reviews_installed %}
+    <div class="card">
+      <h2 class="card-header">{% trans "Exceptions" %}</h2>
+      <ul class="list-group list-group-flush">
+        {% for row in exceptions %}
+          <li class="list-group-item">{{ row.object|linkify }}: {{ row.label }} · {{ row.exception }}</li>
+        {% empty %}
+          <li class="list-group-item text-muted">{% trans "None" %}</li>
+        {% endfor %}
+      </ul>
+    </div>
+  {% endif %}
+
+  <div class="card">
+    <h2 class="card-header">{% trans "Gaps" %}</h2>
+    <ul class="list-group list-group-flush">
+      {% for row in gaps %}
+        <li class="list-group-item">{{ row.object|linkify }}: {{ row.label }}{% if row.detail %} <span class="text-secondary small">{{ row.detail }}</span>{% endif %}</li>
+      {% empty %}
+        <li class="list-group-item text-muted">{% trans "None" %}</li>
+      {% endfor %}
+    </ul>
+  </div>
+{% else %}
+  <p class="text-secondary">{% trans "Pick a site or a zone. The report shows the state today, stamped with the date and your name." %}</p>
+{% endif %}
+{% endblock %}

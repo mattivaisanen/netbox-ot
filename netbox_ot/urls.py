@@ -1,0 +1,27 @@
+from django.urls import include, path
+
+from utilities.urls import get_model_urls
+
+from . import reports, views
+
+urlpatterns = [
+    path('systems/', include(get_model_urls('netbox_ot', 'otsystem', detail=False))),
+    path('systems/<int:pk>/', include(get_model_urls('netbox_ot', 'otsystem'))),
+    path('systems/<int:pk>/internal-network/', views.InternalNetworkView.as_view(), name='otsystem_internal_network'),
+    path('zones/', include(get_model_urls('netbox_ot', 'zone', detail=False))),
+    path('zones/<int:pk>/', include(get_model_urls('netbox_ot', 'zone'))),
+    path('conduits/', include(get_model_urls('netbox_ot', 'conduit', detail=False))),
+    path('conduits/<int:pk>/', include(get_model_urls('netbox_ot', 'conduit'))),
+    path('data-flows/', include(get_model_urls('netbox_ot', 'dataflow', detail=False))),
+    path('data-flows/<int:pk>/', include(get_model_urls('netbox_ot', 'dataflow'))),
+    path('remote-access/', include(get_model_urls('netbox_ot', 'remoteaccess', detail=False))),
+    path('remote-access/<int:pk>/', include(get_model_urls('netbox_ot', 'remoteaccess'))),
+
+    path('topology/', reports.TopologyView.as_view(), name='topology'),
+    path('reports/zone-crossings/', reports.CrossingsReportView.as_view(), name='report_crossings'),
+    path('reports/documentation-gaps/', reports.DocumentationGapsView.as_view(), name='report_gaps'),
+    path('reports/remote-access/', reports.RemoteAccessReportView.as_view(), name='report_remote_access'),
+    path('reports/conduits/', reports.ConduitsReportView.as_view(), name='report_conduits'),
+    path('reports/findings/', reports.FindingsView.as_view(), name='report_findings'),
+    path('reports/audit/', reports.AuditView.as_view(), name='report_audit'),
+]

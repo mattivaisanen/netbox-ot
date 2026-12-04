@@ -1,0 +1,63 @@
+{% extends 'generic/object.html' %}
+{% load helpers %}
+{% load plugins %}
+{% load i18n %}
+
+{% block content %}
+<div class="row mb-3">
+  <div class="col col-12 col-xl-6">
+    <div class="card">
+      <h2 class="card-header">{% trans "Remote Access" %}</h2>
+      <table class="table table-hover attr-table">
+        <tr>
+          <th scope="row">{% trans "Systems" %}</th>
+          <td>{% for system in object.systems.all %}{{ system|linkify }}{% if not forloop.last %}, {% endif %}{% empty %}{{ ''|placeholder }}{% endfor %}</td>
+        </tr>
+        <tr><th scope="row">{% trans "Method" %}</th><td>{{ object.get_method_display }}</td></tr>
+        <tr><th scope="row">{% trans "Enabled" %}</th><td>{% badge object.get_enabled_display bg_color=object.get_enabled_color %}</td></tr>
+        <tr><th scope="row">{% trans "Entry point" %}</th><td>{{ object.entry_point|linkify|placeholder }}</td></tr>
+        <tr><th scope="row">{% trans "Description" %}</th><td>{{ object.description|placeholder }}</td></tr>
+      </table>
+    </div>
+    <div class="card">
+      <h2 class="card-header">{% trans "Procedure" %}</h2>
+      <div class="card-body">
+        {% if object.procedure %}{{ object.procedure|markdown }}{% else %}<span class="text-muted">{% trans "None" %}</span>{% endif %}
+      </div>
+    </div>
+    {% include 'inc/panels/tags.html' %}
+    {% include 'inc/panels/comments.html' %}
+    {% plugin_left_page object %}
+  </div>
+  <div class="col col-12 col-xl-6">
+    {% include 'netbox_ot/inc/contacts.html' %}
+    {% include 'netbox_ot/inc/review_status.html' %}
+    {% include 'inc/panels/custom_fields.html' %}
+    {% plugin_right_page object %}
+  </div>
+</div>
+<div class="row mb-3">
+  <div class="col col-md-12">
+    <div class="card">
+      <h2 class="card-header">{% trans "Path" %}</h2>
+      <div class="card-body">{% include 'netbox_ot/inc/access_path.html' with access=object %}</div>
+      {% if hops %}
+        <table class="table table-hover">
+          <thead><tr><th>#</th><th>{% trans "Data flow" %}</th><th>{% trans "Conduit" %}</th><th></th></tr></thead>
+          <tbody>
+            {% for hop, finding in hops %}
+              <tr>
+                <td>{{ forloop.counter }}</td>
+                <td>{{ hop|linkify }}</td>
+                <td>{{ hop.conduit|linkify|placeholder }}</td>
+                <td>{% if finding %}<span class="badge text-bg-red">{% trans "Zone crossing without conduit" %}</span>{% endif %}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      {% endif %}
+    </div>
+    {% plugin_full_width_page object %}
+  </div>
+</div>
+{% endblock %}

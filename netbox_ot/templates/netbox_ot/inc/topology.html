@@ -1,0 +1,48 @@
+{% load helpers i18n %}
+{% comment %}
+A system's topology: its flows grouped by the zone at the far end, left and
+right of the system box, which holds the member devices (name and role).
+Context: system, topology (topology.system_topology()).
+{% endcomment %}
+<div class="row g-3 align-items-stretch">
+  <div class="col-12 col-lg-4">
+    {% for group in topology.left %}
+      {% include 'netbox_ot/inc/flow_group.html' %}
+    {% endfor %}
+  </div>
+  <div class="col-12 col-lg-4">
+    <div class="border border-primary border-2 rounded p-3 h-100">
+      <div class="text-secondary small text-uppercase">{% trans "OT system" %}</div>
+      <div class="fs-3 fw-bold">{{ system|linkify }}</div>
+      <div class="text-secondary small mb-2">
+        {% for zone in topology.zones %}{{ zone }}{% if not forloop.last %}, {% endif %}{% endfor %}
+        {% if system.internal_network %} · {% trans "VRF" %} {{ system.internal_network }}{% endif %}
+      </div>
+      <div class="row g-2">
+        {% for member in topology.members %}
+          <div class="col-6">
+            <div class="border rounded p-2 h-100">
+              <div class="fw-bold small">{{ member|linkify }}</div>
+              <div class="small text-secondary">{{ member.role|placeholder }}</div>
+            </div>
+          </div>
+        {% empty %}
+          <div class="col-12 text-muted small">{% trans "No member devices." %}</div>
+        {% endfor %}
+      </div>
+      {% if topology.same_zone %}
+        <div class="text-secondary small text-uppercase mt-3 mb-1">{% trans "Same zone" %}</div>
+        {% for box in topology.same_zone %}{% include 'netbox_ot/inc/flow_box.html' %}{% endfor %}
+      {% endif %}
+      {% if topology.inside %}
+        <div class="text-secondary small text-uppercase mt-3 mb-1">{% trans "Inside the system" %}</div>
+        {% for box in topology.inside %}{% include 'netbox_ot/inc/flow_box.html' %}{% endfor %}
+      {% endif %}
+    </div>
+  </div>
+  <div class="col-12 col-lg-4">
+    {% for group in topology.right %}
+      {% include 'netbox_ot/inc/flow_group.html' %}
+    {% endfor %}
+  </div>
+</div>

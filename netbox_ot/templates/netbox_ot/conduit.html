@@ -1,0 +1,57 @@
+{% extends 'generic/object.html' %}
+{% load helpers %}
+{% load plugins %}
+{% load render_table from django_tables2 %}
+{% load i18n %}
+
+{% block content %}
+<div class="row mb-3">
+  <div class="col col-12 col-xl-6">
+    <div class="card">
+      <h2 class="card-header">{% trans "Conduit" %}</h2>
+      <table class="table table-hover attr-table">
+        <tr><th scope="row">{% trans "Name" %}</th><td>{{ object.name }}</td></tr>
+        <tr><th scope="row">{% trans "Zones" %}</th><td>{{ object.zone_a|linkify }} <i class="mdi mdi-swap-horizontal" aria-hidden="true"></i> {{ object.zone_b|linkify }}</td></tr>
+        <tr>
+          <th scope="row">{% trans "Enforced by" %}</th>
+          <td>{% for device in object.enforced_by.all %}{{ device|linkify }}{% if not forloop.last %}, {% endif %}{% empty %}{{ ''|placeholder }}{% endfor %}</td>
+        </tr>
+        <tr>
+          <th scope="row">{% trans "Policy" %}</th>
+          <td>
+            {% if object.policy|slice:":8" == "https://" or object.policy|slice:":7" == "http://" %}
+              <a href="{{ object.policy }}">{{ object.policy }}</a>
+            {% else %}{{ object.policy|placeholder }}{% endif %}
+          </td>
+        </tr>
+        <tr><th scope="row">{% trans "Description" %}</th><td>{{ object.description|placeholder }}</td></tr>
+      </table>
+    </div>
+    {% include 'inc/panels/tags.html' %}
+    {% include 'inc/panels/comments.html' %}
+    {% plugin_left_page object %}
+  </div>
+  <div class="col col-12 col-xl-6">
+    {% if wrong_count %}
+      <div class="alert alert-danger">
+        {% blocktrans trimmed count counter=wrong_count %}
+          {{ counter }} flow names this conduit but runs between other zones.
+        {% plural %}
+          {{ counter }} flows name this conduit but run between other zones.
+        {% endblocktrans %}
+      </div>
+    {% endif %}
+    {% include 'inc/panels/custom_fields.html' %}
+    {% plugin_right_page object %}
+  </div>
+</div>
+<div class="row mb-3">
+  <div class="col col-md-12">
+    <div class="card">
+      <h2 class="card-header">{% trans "Data flows" %}</h2>
+      <div class="table-responsive">{% render_table flow_table 'inc/table.html' %}</div>
+    </div>
+    {% plugin_full_width_page object %}
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,61 @@
+{% load helpers i18n %}
+{% comment %}
+Zones top down by level, the conduits between neighbours, and the OT systems
+in each zone. Context: zone_map (topology.zone_map()).
+{% endcomment %}
+<div class="row g-3">
+  <div class="col-12 col-xl-9">
+    {% for band in zone_map.bands %}
+      <div class="border rounded p-3 bg-body-tertiary d-flex flex-wrap gap-3 align-items-center" style="border-style: dashed !important">
+        <div style="min-width: 10rem">
+          <div class="small text-secondary">{{ band.zone.get_level_display|default:"" }}</div>
+          <div class="fw-bold">{{ band.zone|linkify }}</div>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+          {% for system in band.systems %}
+            <a class="border rounded px-2 py-1 bg-body text-reset" href="{{ system.get_absolute_url }}">
+              <span class="fw-bold small">{{ system }}</span>
+              <span class="small text-secondary">{{ system.get_kind_display }}</span>
+            </a>
+          {% empty %}
+            <span class="small text-secondary">{% trans "No OT systems" %}</span>
+          {% endfor %}
+        </div>
+      </div>
+      {% if not forloop.last %}
+        <div class="d-flex flex-wrap justify-content-center gap-2 py-2">
+          {% for conduit in band.conduits_below %}
+            <a class="badge text-bg-blue" href="{{ conduit.get_absolute_url }}">
+              {{ conduit }}{% for device in conduit.enforced_by.all %} · {{ device }}{% endfor %} · {% blocktrans trimmed count counter=conduit.flow_count %}{{ counter }} flow{% plural %}{{ counter }} flows{% endblocktrans %}
+            </a>
+          {% empty %}
+            <i class="mdi mdi-dots-vertical text-secondary" aria-hidden="true"></i>
+          {% endfor %}
+        </div>
+      {% endif %}
+    {% empty %}
+      <p class="text-muted">{% trans "No zones yet." %}</p>
+    {% endfor %}
+  </div>
+  <div class="col-12 col-xl-3">
+    {% if zone_map.skipping %}
+      <div class="small text-secondary text-uppercase mb-1">{% trans "Conduits skipping levels" %}</div>
+      {% for conduit in zone_map.skipping %}
+        <div class="border border-primary rounded p-2 mb-2">
+          <div class="fw-bold">{{ conduit|linkify }}</div>
+          <div class="small">{{ conduit.zone_a }} <i class="mdi mdi-swap-horizontal" aria-hidden="true"></i> {{ conduit.zone_b }}</div>
+          <div class="small text-secondary">{% for device in conduit.enforced_by.all %}{{ device }}{% if not forloop.last %}, {% endif %}{% endfor %} · {% blocktrans trimmed count counter=conduit.flow_count %}{{ counter }} flow{% plural %}{{ counter }} flows{% endblocktrans %}</div>
+        </div>
+      {% endfor %}
+    {% endif %}
+    <div class="small text-secondary text-uppercase mb-1">{% trans "Zone crossings without conduit" %}</div>
+    {% for row in zone_map.crossings %}
+      <div class="border border-danger rounded p-2 mb-2">
+        <div class="small">{{ row.object|linkify }}</div>
+        <div class="small text-danger">{{ row.detail }}</div>
+      </div>
+    {% empty %}
+      <div class="small text-success">{% trans "None" %}</div>
+    {% endfor %}
+  </div>
+</div>

@@ -1,0 +1,30 @@
+{% extends 'netbox_ot/reports/_report.html' %}
+{% load helpers i18n %}
+
+{% block content %}
+<p class="text-secondary">
+  {% if reviews_installed %}
+    {% trans "Every open OT finding. An accepted exception (from netbox-reviews) turns a finding amber; the exceptions themselves are listed in that plugin." %}
+  {% else %}
+    {% trans "Every open OT finding. With netbox-reviews installed, a finding can be accepted as an exception." %}
+  {% endif %}
+</p>
+{% for finding, rows in groups %}
+  <div class="card">
+    <h2 class="card-header">
+      {{ finding.label }} <span class="badge text-bg-{% if rows %}red{% else %}green{% endif %} ms-1">{{ rows|length }}</span>
+      <div class="card-subtitle small text-secondary">{{ finding.description }} <code>{{ finding.key }}</code></div>
+    </h2>
+    {% if rows %}
+      <ul class="list-group list-group-flush">
+        {% for row in rows %}
+          <li class="list-group-item d-flex flex-wrap gap-2 align-items-center">
+            <span class="me-2">{{ row.object|linkify }}</span>
+            {% include 'netbox_ot/inc/finding.html' %}
+          </li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+  </div>
+{% endfor %}
+{% endblock %}

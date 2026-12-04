@@ -1,0 +1,59 @@
+{% extends 'netbox_ot/reports/_report.html' %}
+{% load helpers i18n %}
+
+{% block report_controls %}{% endblock %}
+
+{% block content %}
+<p class="text-secondary">{% trans "Every system's topology in one place. Each one is also the Topology tab on its own system page." %}</p>
+<div class="card mb-3">
+  <h2 class="card-header">{% trans "Zone map" %}</h2>
+  <div class="card-body">{% include 'netbox_ot/inc/zone_map.html' %}</div>
+</div>
+<div class="card">
+  <h2 class="card-header">{% trans "OT systems" %}</h2>
+  <div class="card-body border-bottom d-print-none">
+    <form method="get" class="d-flex flex-wrap gap-2 align-items-end">
+      <div>
+        <label class="form-label" for="ot-location">{% trans "Location" %}</label>
+        <select id="ot-location" name="location_id" class="form-select">
+          <option value="">{% trans "All" %}</option>
+          {% for item in locations %}<option value="{{ item.pk }}"{% if item == location %} selected{% endif %}>{{ item }}</option>{% endfor %}
+        </select>
+      </div>
+      <div>
+        <label class="form-label" for="ot-zone">{% trans "Zone" %}</label>
+        <select id="ot-zone" name="zone_id" class="form-select">
+          <option value="">{% trans "All" %}</option>
+          {% for item in zones %}<option value="{{ item.pk }}"{% if item == zone %} selected{% endif %}>{{ item }}</option>{% endfor %}
+        </select>
+      </div>
+      <button type="submit" class="btn btn-primary">{% trans "Filter" %}</button>
+    </form>
+  </div>
+  <ul class="list-group list-group-flush">
+    {% for system in systems %}
+      <li class="list-group-item">
+        <div class="d-flex flex-wrap justify-content-between gap-2">
+          <span><span class="fw-bold">{{ system|linkify }}</span> <span class="text-secondary small">{{ system.location|default:system.site }} · {{ system.get_kind_display }}</span></span>
+          {% if open_system == system %}
+            <a href="?location_id={{ location.pk|default:'' }}&zone_id={{ zone.pk|default:'' }}">{% trans "Hide" %}</a>
+          {% else %}
+            <a href="?location_id={{ location.pk|default:'' }}&zone_id={{ zone.pk|default:'' }}&system={{ system.pk }}#system-{{ system.pk }}">{% trans "Show topology" %}</a>
+          {% endif %}
+        </div>
+        {% if open_system == system %}
+          <div class="mt-3" id="system-{{ system.pk }}">
+            {% if open_topology.flow_count %}
+              {% include 'netbox_ot/inc/topology.html' with topology=open_topology %}
+            {% else %}
+              <p class="text-muted mb-0">{% trans "This system has no data flows yet." %}</p>
+            {% endif %}
+          </div>
+        {% endif %}
+      </li>
+    {% empty %}
+      <li class="list-group-item text-muted">{% trans "No OT systems match." %}</li>
+    {% endfor %}
+  </ul>
+</div>
+{% endblock %}

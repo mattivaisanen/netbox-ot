@@ -1,0 +1,14 @@
+{% extends 'generic/_base.html' %}
+{% load i18n %}
+
+{% block title %}{{ title }}{% endblock %}
+
+{% block controls %}
+  <div class="btn-list justify-content-end mb-2 d-print-none">
+    {% block report_controls %}
+      <a href="?export=csv" class="btn btn-outline-secondary">
+        <i class="mdi mdi-download" aria-hidden="true"></i> {% trans "Export CSV" %}
+      </a>
+    {% endblock %}
+  </div>
+{% endblock %}

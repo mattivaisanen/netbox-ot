@@ -1,0 +1,13 @@
+{% load helpers i18n %}
+{% comment %}A remote access path hop by hop, outside to inside. Context: access.{% endcomment %}
+<div class="d-flex flex-wrap align-items-center gap-2">
+  {% for flow in access.hops %}
+    {% if forloop.first %}<span class="border rounded px-2 py-1">{{ flow.source|linkify }}</span>{% endif %}
+    <i class="mdi mdi-chevron-right text-secondary" aria-hidden="true"></i>
+    <a class="small" href="{{ flow.get_absolute_url }}">{{ flow.get_protocol_display }}{% if flow.conduit %} · {{ flow.conduit }}{% endif %}</a>
+    <i class="mdi mdi-chevron-right text-secondary" aria-hidden="true"></i>
+    <span class="border rounded px-2 py-1">{{ flow.target|linkify }}</span>
+  {% empty %}
+    <span class="text-muted small">{% trans "No path recorded." %}</span>
+  {% endfor %}
+</div>

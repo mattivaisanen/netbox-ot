@@ -1,0 +1,72 @@
+"""Every page renders for a user who may see it."""
+from django.contrib.contenttypes.models import ContentType
+from django.test import TestCase
+from django.urls import reverse
+
+from dcim.models import Location
+
+from ..models import Conduit, OTSystem, RemoteAccess
+from .utils import Plant, flow, make_superuser
+
+
+class PageTests(TestCase):
+    def setUp(self):
+        self.plant = Plant()
+        self.client.force_login(make_superuser())
+        self.conduit = Conduit.objects.create(name='C1', zone_a=self.plant.cell, zone_b=self.plant.operations)
+        self.flow = flow(self.plant.server, self.plant.machine, conduit=self.conduit, ports=[4840])
+        flow(self.plant.gateway, self.plant.internet, protocol='openvpn', purpose='remote_access')
+        self.access = RemoteAccess.objects.create(
+            name='Vendor', method='vendor_vpn_router', entry_point=self.plant.gateway,
+        )
+        self.access.systems.set([self.plant.machine])
+
+    def assertPage(self, url):
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200, url)
+        return response
+
+    def test_lists_and_details(self):
+        for model, obj in (
+            ('otsystem', self.plant.machine), ('zone', self.plant.cell), ('conduit', self.conduit),
+            ('dataflow', self.flow), ('remoteaccess', self.access),
+        ):
+            self.assertPage(reverse(f'plugins:netbox_ot:{model}_list'))
+            self.assertPage(obj.get_absolute_url())
+            self.assertPage(reverse(f'plugins:netbox_ot:{model}_add'))
+
+    def test_system_tabs(self):
+        for tab in ('members', 'topology', 'flows', 'remote_access'):
+            self.assertPage(reverse(f'plugins:netbox_ot:otsystem_{tab}', kwargs={'pk': self.plant.machine.pk}))
+
+    def test_reports(self):
+        for name in ('topology', 'report_crossings', 'report_gaps', 'report_remote_access', 'report_conduits',
+                     'report_findings'):
+            self.assertPage(reverse(f'plugins:netbox_ot:{name}'))
+        response = self.assertPage(reverse('plugins:netbox_ot:report_crossings'))
+        self.assertContains(response, 'Zone crossing without conduit')
+        audit = reverse('plugins:netbox_ot:report_audit')
+        self.assertPage(f'{audit}?site_id={self.plant.site.pk}')
+        response = self.client.get(f'{audit}?site_id={self.plant.site.pk}&format=zip')
+        self.assertEqual(response['Content-Type'], 'application/zip')
+
+    def test_core_pages(self):
+        self.assertContains(self.assertPage(self.plant.plc.get_absolute_url()), self.plant.machine.name)
+        location = Location.objects.create(name='Cell 4', slug='cell-4', site=self.plant.site)
+        OTSystem.objects.filter(pk=self.plant.machine.pk).update(location=location)
+        self.assertPage(reverse('dcim:location_ot_systems', kwargs={'pk': location.pk}))
+
+    def test_create_internal_network(self):
+        system = OTSystem.objects.create(name='M2', site=self.plant.site)
+        url = reverse('plugins:netbox_ot:otsystem_internal_network', kwargs={'pk': system.pk})
+        self.assertPage(url)
+        self.client.post(url, {'vrf_name': 'M2-internal', 'prefix': '192.168.214.0/24', 'zone': self.plant.cell.pk})
+        system.refresh_from_db()
+        self.assertEqual(system.internal_network.name, 'M2-internal')
+        self.assertTrue(self.plant.cell.prefixes.filter(vrf=system.internal_network).exists())
+
+    def test_add_flow_form_takes_source_from_link(self):
+        ct = ContentType.objects.get_for_model(OTSystem)
+        url = reverse('plugins:netbox_ot:dataflow_add')
+        response = self.assertPage(f'{url}?source_content_type={ct.pk}&source_object_id={self.plant.machine.pk}')
+        self.assertContains(response, self.plant.machine.name)

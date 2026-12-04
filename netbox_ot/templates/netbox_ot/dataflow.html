@@ -1,0 +1,58 @@
+{% extends 'generic/object.html' %}
+{% load helpers %}
+{% load plugins %}
+{% load i18n %}
+
+{% block content %}
+<div class="row mb-3">
+  <div class="col col-12 col-xl-6">
+    <div class="card">
+      <h2 class="card-header">{% trans "Data Flow" %}</h2>
+      <table class="table table-hover attr-table">
+        <tr>
+          <th scope="row">{% trans "Source" %}</th>
+          <td>{{ object.source|linkify|placeholder }} <span class="text-secondary small">{{ object.source_type.name }}{% for zone in source_zones %} · {{ zone|linkify }}{% endfor %}</span></td>
+        </tr>
+        <tr>
+          <th scope="row">{% trans "Target" %}</th>
+          <td>{{ object.target|linkify|placeholder }} <span class="text-secondary small">{{ object.target_type.name }}{% for zone in target_zones %} · {{ zone|linkify }}{% endfor %}</span></td>
+        </tr>
+        <tr><th scope="row">{% trans "Target address" %}</th><td>{{ object.target_address|linkify|placeholder }}</td></tr>
+        <tr><th scope="row">{% trans "Protocol" %}</th><td>{{ object.get_protocol_display }}{% if object.ports %} {{ object.ports_display }}{% endif %}</td></tr>
+        <tr><th scope="row">{% trans "Data moves" %}</th><td>{{ object.get_direction_display }}</td></tr>
+        <tr><th scope="row">{% trans "Purpose" %}</th><td>{{ object.get_purpose_display }}</td></tr>
+        <tr><th scope="row">{% trans "Needed for production" %}</th><td>{% checkmark object.needed_for_production %}</td></tr>
+        <tr><th scope="row">{% trans "Conduit" %}</th><td>{{ object.conduit|linkify|placeholder }}</td></tr>
+        <tr><th scope="row">{% trans "Status" %}</th><td>{% badge object.get_status_display bg_color=object.get_status_color %}</td></tr>
+        <tr><th scope="row">{% trans "Description" %}</th><td>{{ object.description|placeholder }}</td></tr>
+      </table>
+    </div>
+    {% include 'inc/panels/tags.html' %}
+    {% include 'inc/panels/comments.html' %}
+    {% plugin_left_page object %}
+  </div>
+  <div class="col col-12 col-xl-6">
+    {% if findings %}
+      <div class="card">
+        <h2 class="card-header">{% trans "Findings" %}</h2>
+        <ul class="list-group list-group-flush">
+          {% for row in findings %}<li class="list-group-item">{% include 'netbox_ot/inc/finding.html' %}</li>{% endfor %}
+        </ul>
+      </div>
+    {% endif %}
+    {% if remote_accesses %}
+      <div class="card">
+        <h2 class="card-header">{% trans "Part of remote access" %}</h2>
+        <ul class="list-group list-group-flush">
+          {% for access in remote_accesses %}<li class="list-group-item">{{ access|linkify }}</li>{% endfor %}
+        </ul>
+      </div>
+    {% endif %}
+    {% include 'inc/panels/custom_fields.html' %}
+    {% plugin_right_page object %}
+  </div>
+</div>
+<div class="row">
+  <div class="col col-md-12">{% plugin_full_width_page object %}</div>
+</div>
+{% endblock %}

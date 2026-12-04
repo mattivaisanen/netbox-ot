@@ -1,0 +1,121 @@
+# netbox-ot
+
+A NetBox plugin for documenting OT: the production systems of a plant, what
+each one is made of, who answers for it, what it talks to, and how someone
+outside the plant reaches it.
+
+It answers the questions asked when a machine stops or an auditor calls:
+
+- **What is this machine, and how do I run it?** One record per production
+  system, with its devices, its operating and recovery notes and its
+  contacts. A system can be recorded with nothing but its name and added to
+  later.
+- **Which networks can reach the shop floor?** Zones and conduits in the
+  IEC 62443 sense, data flows between systems, and a list of every flow that
+  crosses zones without a conduit.
+- **How does the vendor get in?** Every way in from outside, hop by hop, with
+  how it is switched on and who uses it.
+
+## What it adds
+
+- **OT systems**: a machine, a storage system, an FMS or a server
+  application, as people on the floor name it. Member devices and virtual
+  machines, the machine's own network (VRF) and its gateway, kind, status,
+  criticality, how well it is documented, vendor support, operating and
+  recovery notes, and contacts by role (System owner, Technical
+  responsible, Production responsible, Vendor support).
+- **Zones** made of prefixes. A device's zone follows from its IP
+  addresses, so moving it to another subnet moves it to another zone.
+- **Conduits**: the allowed path between two zones and the firewall that
+  enforces it.
+- **Data flows**: who opens a connection to whom, protocol, ports, purpose,
+  whether production needs it, and its conduit.
+- **Remote access**: method, how it is enabled, entry point, the path as
+  data flows, the procedure and its users.
+- **Create internal network**: the VRF and prefix for a machine's own LAN in
+  one step, so machines that reuse the same addresses stay apart.
+- **Topology**: a tab on every system (its flows grouped by zone around its
+  devices) and **OT → Topology** with the plant-wide zone map.
+- **Reports**: zone crossings without conduit, documentation gaps, remote
+  access, conduits, findings and a printable audit report per site or zone
+  (also as a ZIP of CSV files).
+- On NetBox's own pages: a device or VM shows its system and zone, a prefix
+  and VRF show their zone and system, a location gets an **OT systems** tab.
+
+Places, devices, addresses, VRFs, NAT, cables and contacts are NetBox's own
+objects, used as they are.
+
+## Works with
+
+All optional, none required:
+
+- **netbox-reviews**: accept a finding as an exception (it then shows amber
+  instead of red), and see periodic review status on systems and remote
+  access.
+- **netbox-relationships**: reads the data flows marked "needed for
+  production" through `netbox_ot.public` (see
+  [docs/integrating.md](docs/integrating.md)).
+- **netbox-calendar**: add `netbox_ot.otsystem` to its card models to see
+  maintenance events on system pages.
+
+## Requirements
+
+- NetBox 4.7 or later (tested on 4.7.0).
+- No other plugins or Python packages.
+
+## Installation
+
+```bash
+pip install git+https://github.com/mattivaisanen/netbox-ot.git
+```
+
+```python
+# configuration.py
+PLUGINS = ['netbox_ot']
+```
+
+```bash
+cd /opt/netbox/netbox && python manage.py migrate netbox_ot
+sudo systemctl restart netbox netbox-rq
+```
+
+Give users the `netbox_ot` permissions they need under
+**Admin → Permissions**. See [docs/installation.md](docs/installation.md).
+
+## Upgrading
+
+```bash
+pip install --upgrade --force-reinstall --no-deps git+https://github.com/mattivaisanen/netbox-ot.git
+cd /opt/netbox/netbox && python manage.py migrate
+```
+
+Then restart NetBox. The [changelog](CHANGELOG.md) lists what each version
+needs.
+
+## Uninstalling
+
+The plugin never changes NetBox's own tables, so devices, addresses, VRFs
+and contacts stay. To remove it cleanly:
+
+```bash
+cd /opt/netbox/netbox
+python manage.py prepare_ot_uninstall
+python manage.py migrate netbox_ot zero
+```
+
+Then take `netbox_ot` out of `PLUGINS`, restart NetBox and
+`pip uninstall netbox-ot`.
+
+## Documentation
+
+- [Installation, upgrading and uninstalling](docs/installation.md)
+- [Using the plugin](docs/usage.md)
+- [Configuration](docs/configuration.md)
+- [REST API](docs/api.md)
+- [Integrating with other plugins](docs/integrating.md)
+- [Developer notes](DEVELOPER.md)
+- [Changelog](CHANGELOG.md)
+
+## License
+
+Apache License 2.0, see [LICENSE](LICENSE).

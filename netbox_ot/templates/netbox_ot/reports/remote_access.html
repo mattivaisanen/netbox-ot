@@ -1,0 +1,38 @@
+{% extends 'netbox_ot/reports/_report.html' %}
+{% load helpers i18n %}
+
+{% block content %}
+<p class="text-secondary">{% trans "Every way someone outside the plant can reach a system, how it is switched on, and who uses it." %}</p>
+<div class="card">
+  <div class="table-responsive">
+    <table class="table table-hover">
+      <thead>
+        <tr>
+          <th>{% trans "Remote access" %}</th><th>{% trans "Systems" %}</th><th>{% trans "Enabled" %}</th>
+          <th>{% trans "Users" %}</th>{% if reviews_installed %}<th>{% trans "Review" %}</th>{% endif %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in rows %}
+          <tr>
+            <td>{{ row.access|linkify }}<div class="small text-secondary">{{ row.access.get_method_display }}</div></td>
+            <td>{% for system in row.access.systems.all %}{{ system|linkify }}{% if not forloop.last %}, {% endif %}{% endfor %}</td>
+            <td>{% badge row.access.get_enabled_display bg_color=row.access.get_enabled_color %}</td>
+            <td>{% for assignment in row.contacts %}{{ assignment.contact|linkify }} <span class="small text-secondary">{{ assignment.role }}</span>{% if not forloop.last %}<br>{% endif %}{% empty %}{{ ''|placeholder }}{% endfor %}</td>
+            {% if reviews_installed %}
+              <td>
+                {% for review in row.review %}
+                  {% if review.overdue %}<span class="badge text-bg-red">{% trans "Overdue" %}</span>{% endif %}
+                  {% if review.last_reviewed %}{{ review.last_reviewed|isodate }}{% else %}{% trans "Never" %}{% endif %}
+                {% empty %}{{ ''|placeholder }}{% endfor %}
+              </td>
+            {% endif %}
+          </tr>
+        {% empty %}
+          <tr><td colspan="5" class="text-muted">{% trans "No remote access recorded." %}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

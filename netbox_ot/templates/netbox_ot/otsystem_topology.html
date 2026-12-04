@@ -1,0 +1,37 @@
+{% extends 'generic/object.html' %}
+{% load helpers %}
+{% load i18n %}
+
+{% block content %}
+<div class="row mb-3">
+  <div class="col col-md-12">
+    <div class="card">
+      <h2 class="card-header">{% trans "Data flows by zone" %}</h2>
+      <div class="card-body">
+        {% if topology.flow_count %}
+          {% include 'netbox_ot/inc/topology.html' with system=object %}
+        {% else %}
+          <p class="text-muted mb-0">{% trans "This system has no data flows yet." %}</p>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+{% if remote_accesses %}
+<div class="row mb-3">
+  <div class="col col-md-12">
+    <div class="card">
+      <h2 class="card-header">{% trans "Remote access paths" %}</h2>
+      <ul class="list-group list-group-flush">
+        {% for access in remote_accesses %}
+          <li class="list-group-item">
+            <div class="mb-2">{{ access|linkify }} {% badge access.get_enabled_display bg_color=access.get_enabled_color %}</div>
+            {% include 'netbox_ot/inc/access_path.html' %}
+          </li>
+        {% endfor %}
+      </ul>
+    </div>
+  </div>
+</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,28 @@
+{% extends 'netbox_ot/reports/_report.html' %}
+{% load helpers i18n %}
+
+{% block content %}
+<p class="text-secondary">{% trans "Every allowed path between zones, what enforces it, and the flows between the same zones that name no conduit." %}</p>
+<div class="card">
+  <div class="table-responsive">
+    <table class="table table-hover">
+      <thead>
+        <tr><th>{% trans "Conduit" %}</th><th>{% trans "Between" %}</th><th>{% trans "Enforced by" %}</th><th>{% trans "Flows" %}</th><th>{% trans "Without conduit" %}</th></tr>
+      </thead>
+      <tbody>
+        {% for row in rows %}
+          <tr>
+            <td>{{ row.conduit|linkify }}</td>
+            <td>{{ row.conduit.zone_a|linkify }} <i class="mdi mdi-swap-horizontal" aria-hidden="true"></i> {{ row.conduit.zone_b|linkify }}</td>
+            <td>{% for device in row.conduit.enforced_by.all %}{{ device|linkify }}{% if not forloop.last %}, {% endif %}{% empty %}{{ ''|placeholder }}{% endfor %}</td>
+            <td><a href="{% url 'plugins:netbox_ot:dataflow_list' %}?conduit_id={{ row.conduit.pk }}">{{ row.conduit.flow_count }}</a></td>
+            <td>{% if row.missing %}<a class="text-danger fw-bold" href="{% url 'plugins:netbox_ot:report_crossings' %}">{{ row.missing }}</a>{% else %}<span class="text-success">0</span>{% endif %}</td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="5" class="text-muted">{% trans "No conduits yet." %}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

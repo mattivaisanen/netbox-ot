@@ -1,0 +1,88 @@
+{% extends 'generic/object.html' %}
+{% load helpers %}
+{% load i18n %}
+
+{% block content %}
+<div class="row mb-3">
+  <div class="col col-md-12">
+    <div class="card">
+      <h2 class="card-header">
+        {% trans "Members" %}
+        {% if perms.netbox_ot.change_otsystem %}
+          <div class="card-actions">
+            <a href="{% url 'plugins:netbox_ot:otsystem_edit' pk=object.pk %}?return_url={{ request.path }}" class="btn btn-ghost-primary btn-sm">
+              <i class="mdi mdi-pencil" aria-hidden="true"></i> {% trans "Edit members" %}
+            </a>
+          </div>
+        {% endif %}
+      </h2>
+      <div class="table-responsive">
+        <table class="table table-hover">
+          <thead>
+            <tr>
+              <th>{% trans "Member" %}</th>
+              <th>{% trans "Role" %}</th>
+              <th>{% trans "Platform" %}</th>
+              {% if object.internal_network %}<th>{{ object.internal_network }}</th>{% endif %}
+              <th>{% trans "Plant network" %}</th>
+              <th>{% trans "Zone" %}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in rows %}
+              <tr>
+                <td>
+                  {{ row.object|linkify }}
+                  {% if row.is_gateway %}<span class="badge text-bg-blue">{% trans "Gateway" %}</span>{% endif %}
+                </td>
+                <td>{{ row.object.role|placeholder }}</td>
+                <td>{{ row.object.platform|placeholder }}</td>
+                {% if object.internal_network %}
+                  <td>{% for ip in row.internal %}{{ ip|linkify }}{% if not forloop.last %}<br>{% endif %}{% empty %}{{ ''|placeholder }}{% endfor %}</td>
+                {% endif %}
+                <td>{% for ip in row.plant %}{{ ip|linkify }}{% if ip.vrf %} <span class="text-secondary small">{{ ip.vrf }}</span>{% endif %}{% if not forloop.last %}<br>{% endif %}{% empty %}{{ ''|placeholder }}{% endfor %}</td>
+                <td>{% for zone in row.zones %}{{ zone|linkify }}{% if not forloop.last %}, {% endif %}{% empty %}{{ ''|placeholder }}{% endfor %}</td>
+              </tr>
+            {% empty %}
+              <tr><td colspan="6" class="text-muted">{% trans "No member devices or virtual machines." %}</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="row mb-3">
+  <div class="col col-12 col-xl-6">
+    <div class="card">
+      <h2 class="card-header">{% trans "NAT" %}</h2>
+      <table class="table table-hover">
+        <thead><tr><th>{% trans "Outside" %}</th><th>{% trans "Inside" %}</th></tr></thead>
+        <tbody>
+          {% for ip in nat %}
+            <tr><td>{{ ip|linkify }}</td><td>{{ ip.nat_inside|linkify }}{% if ip.nat_inside.vrf %} <span class="text-secondary small">{{ ip.nat_inside.vrf }}</span>{% endif %}</td></tr>
+          {% endfor %}
+          {% if object.gateway %}
+            <tr><td>{{ object.gateway|linkify }}</td><td class="text-secondary">{% trans "Everything else, hidden behind the gateway" %}</td></tr>
+          {% endif %}
+          {% if not nat and not object.gateway %}
+            <tr><td colspan="2" class="text-muted">{% trans "None" %}</td></tr>
+          {% endif %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <div class="col col-12 col-xl-6">
+    <div class="card">
+      <h2 class="card-header">{% trans "Internal network" %}</h2>
+      <table class="table table-hover attr-table">
+        <tr><th scope="row">{% trans "VRF" %}</th><td>{{ object.internal_network|linkify|placeholder }}</td></tr>
+        <tr>
+          <th scope="row">{% trans "Prefixes" %}</th>
+          <td>{% for prefix in internal_prefixes %}{{ prefix|linkify }}{% if not forloop.last %}, {% endif %}{% empty %}{{ ''|placeholder }}{% endfor %}</td>
+        </tr>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

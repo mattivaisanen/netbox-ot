@@ -1,0 +1,129 @@
+{% extends 'generic/object.html' %}
+{% load helpers %}
+{% load plugins %}
+{% load i18n %}
+
+{% block breadcrumbs %}
+  {{ block.super }}
+  <li class="breadcrumb-item"><a href="{% url 'plugins:netbox_ot:otsystem_list' %}?site_id={{ object.site_id }}">{{ object.site }}</a></li>
+  {% if object.location %}
+    <li class="breadcrumb-item"><a href="{% url 'plugins:netbox_ot:otsystem_list' %}?location_id={{ object.location_id }}">{{ object.location }}</a></li>
+  {% endif %}
+{% endblock %}
+
+{% block extra_controls %}
+  {% if perms.netbox_ot.add_dataflow %}
+    <a href="{% url 'plugins:netbox_ot:dataflow_add' %}?source_content_type={{ object|content_type_id }}&source_object_id={{ object.pk }}&return_url={{ object.get_absolute_url }}" class="btn btn-primary">
+      <i class="mdi mdi-plus-thick" aria-hidden="true"></i> {% trans "Add data flow" %}
+    </a>
+  {% endif %}
+  {% if not object.internal_network and perms.netbox_ot.change_otsystem and perms.ipam.add_vrf and perms.ipam.add_prefix %}
+    <a href="{% url 'plugins:netbox_ot:otsystem_internal_network' pk=object.pk %}" class="btn btn-outline-primary">
+      <i class="mdi mdi-lan" aria-hidden="true"></i> {% trans "Create internal network" %}
+    </a>
+  {% endif %}
+{% endblock %}
+
+{% block content %}
+{# Known by name only: how to run it is the one thing that matters, so it comes first. #}
+{% if object.knowledge == 'name_only' and object.operating_notes %}
+  <div class="row mb-3">
+    <div class="col col-12">
+      <div class="card">
+        <h2 class="card-header">{% trans "Operating notes" %}</h2>
+        <div class="card-body">{{ object.operating_notes|markdown }}</div>
+      </div>
+    </div>
+  </div>
+{% endif %}
+<div class="row mb-3">
+  <div class="col col-12 col-xl-6">
+    <div class="card">
+      <h2 class="card-header">{% trans "OT System" %}</h2>
+      <table class="table table-hover attr-table">
+        <tr><th scope="row">{% trans "Kind" %}</th><td>{{ object.get_kind_display }}</td></tr>
+        <tr><th scope="row">{% trans "Location" %}</th><td>{{ object.site|linkify }}{% if object.location %} / {{ object.location|linkify }}{% endif %}</td></tr>
+        <tr><th scope="row">{% trans "Status" %}</th><td>{% badge object.get_status_display bg_color=object.get_status_color %}</td></tr>
+        <tr><th scope="row">{% trans "Criticality" %}</th><td>{% badge object.get_criticality_display bg_color=object.get_criticality_color %}</td></tr>
+        <tr><th scope="row">{% trans "Knowledge" %}</th><td>{% badge object.get_knowledge_display bg_color=object.get_knowledge_color %}</td></tr>
+        <tr><th scope="row">{% trans "Vendor" %}</th><td>{{ object.vendor|linkify|placeholder }}</td></tr>
+        <tr><th scope="row">{% trans "Vendor support" %}</th><td>{% badge object.get_vendor_support_display bg_color=object.get_vendor_support_color %}</td></tr>
+        <tr><th scope="row">{% trans "Internal network" %}</th><td>{{ object.internal_network|linkify|placeholder }}</td></tr>
+        <tr><th scope="row">{% trans "Gateway" %}</th><td>{{ object.gateway|linkify|placeholder }}</td></tr>
+        <tr>
+          <th scope="row">{% trans "Zones" %}</th>
+          <td>{% for zone in zones %}{{ zone|linkify }}{% if not forloop.last %}, {% endif %}{% empty %}{{ ''|placeholder }}{% endfor %}</td>
+        </tr>
+        <tr><th scope="row">{% trans "Tenant" %}</th><td>{{ object.tenant|linkify|placeholder }}</td></tr>
+        <tr><th scope="row">{% trans "Description" %}</th><td>{{ object.description|placeholder }}</td></tr>
+      </table>
+    </div>
+    {% if object.knowledge != 'name_only' or not object.operating_notes %}
+      <div class="card">
+        <h2 class="card-header">{% trans "Operating notes" %}</h2>
+        <div class="card-body">
+          {% if object.operating_notes %}{{ object.operating_notes|markdown }}{% else %}<span class="text-muted">{% trans "None" %}</span>{% endif %}
+        </div>
+      </div>
+    {% endif %}
+    <div class="card">
+      <h2 class="card-header">{% trans "Recovery notes" %}</h2>
+      <div class="card-body">
+        {% if object.recovery_notes %}{{ object.recovery_notes|markdown }}{% else %}<span class="text-muted">{% trans "None" %}</span>{% endif %}
+      </div>
+    </div>
+    {% include 'inc/panels/tags.html' %}
+    {% include 'inc/panels/comments.html' %}
+    {% plugin_left_page object %}
+  </div>
+  <div class="col col-12 col-xl-6">
+    {% include 'netbox_ot/inc/contacts.html' %}
+    <div class="card">
+      <h2 class="card-header">{% trans "Summary" %}</h2>
+      <table class="table table-hover attr-table">
+        <tr>
+          <th scope="row">{% trans "Members" %}</th>
+          <td><a href="{% url 'plugins:netbox_ot:otsystem_members' pk=object.pk %}">{{ member_count }}</a></td>
+        </tr>
+        <tr>
+          <th scope="row">{% trans "Needs" %}</th>
+          <td>{% for item in dependencies %}{{ item|linkify }}{% if not forloop.last %}, {% endif %}{% empty %}{{ ''|placeholder }}{% endfor %}</td>
+        </tr>
+        <tr>
+          <th scope="row">{% trans "Data flows" %}</th>
+          <td><a href="{% url 'plugins:netbox_ot:otsystem_flows' pk=object.pk %}">{{ flow_count }}</a></td>
+        </tr>
+        <tr>
+          <th scope="row">{% trans "Remote access" %}</th>
+          <td>
+            {% for access in remote_accesses %}
+              {{ access|linkify }} {% badge access.get_enabled_display bg_color=access.get_enabled_color %}{% if not forloop.last %}<br>{% endif %}
+            {% empty %}{{ ''|placeholder }}{% endfor %}
+          </td>
+        </tr>
+      </table>
+    </div>
+    {% if findings %}
+      <div class="card">
+        <h2 class="card-header">{% trans "Findings" %}</h2>
+        <ul class="list-group list-group-flush">
+          {% for row in findings %}
+            <li class="list-group-item">
+              {% if row.object != object %}{{ row.object|linkify }}<br>{% endif %}
+              {% include 'netbox_ot/inc/finding.html' %}
+            </li>
+          {% endfor %}
+        </ul>
+      </div>
+    {% endif %}
+    {% include 'netbox_ot/inc/review_status.html' %}
+    {% include 'inc/panels/custom_fields.html' %}
+    {% plugin_right_page object %}
+  </div>
+</div>
+<div class="row">
+  <div class="col col-md-12">
+    {% plugin_full_width_page object %}
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,51 @@
+{% extends 'generic/object.html' %}
+{% load helpers %}
+{% load plugins %}
+{% load render_table from django_tables2 %}
+{% load i18n %}
+
+{% block content %}
+<div class="row mb-3">
+  <div class="col col-12 col-xl-6">
+    <div class="card">
+      <h2 class="card-header">{% trans "Zone" %}</h2>
+      <table class="table table-hover attr-table">
+        <tr><th scope="row">{% trans "Name" %}</th><td>{{ object.name }}</td></tr>
+        <tr><th scope="row">{% trans "Level" %}</th><td>{{ object.get_level_display|placeholder }}</td></tr>
+        <tr><th scope="row">{% trans "Target security level" %}</th><td>{{ object.security_level_target|placeholder }}</td></tr>
+        <tr><th scope="row">{% trans "Description" %}</th><td>{{ object.description|placeholder }}</td></tr>
+      </table>
+    </div>
+    {% include 'inc/panels/tags.html' %}
+    {% include 'inc/panels/comments.html' %}
+    {% plugin_left_page object %}
+  </div>
+  <div class="col col-12 col-xl-6">
+    <div class="card">
+      <h2 class="card-header">{% trans "Prefixes" %}</h2>
+      <table class="table table-hover">
+        {% for prefix in prefixes %}
+          <tr><td>{{ prefix|linkify }}</td><td>{{ prefix.vrf|default_if_none:_("Global") }}</td></tr>
+        {% empty %}
+          <tr><td class="text-muted">{% trans "None. A zone without prefixes can still be the end of a data flow, such as Internet." %}</td></tr>
+        {% endfor %}
+      </table>
+    </div>
+    {% include 'inc/panels/custom_fields.html' %}
+    {% plugin_right_page object %}
+  </div>
+</div>
+<div class="row mb-3">
+  <div class="col col-md-12">
+    <div class="card">
+      <h2 class="card-header">{% trans "Conduits" %}</h2>
+      <div class="table-responsive">{% render_table conduit_table 'inc/table.html' %}</div>
+    </div>
+    <div class="card">
+      <h2 class="card-header">{% trans "OT systems" %}</h2>
+      <div class="table-responsive">{% render_table system_table 'inc/table.html' %}</div>
+    </div>
+    {% plugin_full_width_page object %}
+  </div>
+</div>
+{% endblock %}
