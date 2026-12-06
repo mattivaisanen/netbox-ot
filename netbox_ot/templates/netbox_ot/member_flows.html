@@ -1,0 +1,15 @@
+{% extends 'generic/object_children.html' %}
+{% load helpers %}
+{% load i18n %}
+{% comment %}The Data flows tab on a device or virtual machine: flows that start, end or pass via it.{% endcomment %}
+
+{% block extra_controls %}
+  {% if perms.netbox_ot.add_dataflow %}
+    <a href="{% url 'plugins:netbox_ot:dataflow_add' %}?source_content_type={{ object_type.pk }}&source_object_id={{ object.pk }}&return_url={{ request.path }}" class="btn btn-primary">
+      <i class="mdi mdi-plus-thick" aria-hidden="true"></i> {% trans "Add data flow" %}
+    </a>
+    <a href="{% url 'plugins:netbox_ot:dataflow_add_remote_access' %}?target_content_type={{ object_type.pk }}&target_object_id={{ object.pk }}&return_url={{ request.path }}" class="btn btn-outline-primary">
+      <i class="mdi mdi-plus-thick" aria-hidden="true"></i> {% trans "Add remote access" %}
+    </a>
+  {% endif %}
+{% endblock %}

@@ -46,8 +46,11 @@ It answers the questions asked when a machine stops or an auditor calls:
 - **Reports**: zone crossings without conduit, documentation gaps, remote
   access, conduits, findings and a printable audit report per site or zone
   (also as a ZIP of CSV files).
-- On NetBox's own pages: a device or VM shows its system and zone, a prefix
-  and VRF show their zone and system, a location gets an **OT systems** tab.
+- On NetBox's own pages, so most documenting starts where you already are:
+  a **Data flows** tab and an OT card on devices and VMs (**Add to OT
+  system**, **Add conduit** on firewalls), **Set zone** on a prefix and on
+  the filtered prefix list, **Add OT system** and an **OT systems** tab on
+  locations.
 
 Places, devices, addresses, VRFs, NAT, cables and contacts are NetBox's own
 objects, used as they are.

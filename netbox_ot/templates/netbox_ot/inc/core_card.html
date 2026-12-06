@@ -1,9 +1,10 @@
 {% load helpers i18n %}
+{% comment %}The OT card on NetBox's own device, VM, prefix and VRF pages.{% endcomment %}
 <div class="card">
   <h2 class="card-header">{% trans "OT" %}</h2>
   <table class="table table-hover attr-table">
-    {% if system %}
-      <tr><th scope="row">{% trans "OT system" %}</th><td>{{ system|linkify }}</td></tr>
+    {% if system or add_to_system_url %}
+      <tr><th scope="row">{% trans "OT system" %}</th><td>{{ system|linkify|placeholder }}</td></tr>
     {% endif %}
     {% if systems %}
       <tr>
@@ -11,14 +12,27 @@
         <td>{% for item in systems %}{{ item|linkify }}{% if not forloop.last %}, {% endif %}{% endfor %}</td>
       </tr>
     {% endif %}
-    {% if zones %}
+    {% if zones or show_zone %}
       <tr>
         <th scope="row">{% trans "Zone" %}</th>
         <td>
-          {% for zone in zones %}{{ zone|linkify }}{% if not forloop.last %}, {% endif %}{% endfor %}
+          {% for zone in zones %}{{ zone|linkify }}{% if not forloop.last %}, {% endif %}{% empty %}{{ ''|placeholder }}{% endfor %}
           {% if zone_inherited %}<span class="text-secondary small">({% trans "from a containing prefix" %})</span>{% endif %}
         </td>
       </tr>
     {% endif %}
+    {% if conduits %}
+      <tr>
+        <th scope="row">{% trans "Conduits enforced here" %}</th>
+        <td>{% for conduit in conduits %}{{ conduit|linkify }}{% if not forloop.last %}<br>{% endif %}{% endfor %}</td>
+      </tr>
+    {% endif %}
   </table>
+  {% if add_to_system_url or add_conduit_url or set_zone_url %}
+    <div class="card-footer d-flex flex-wrap gap-2 justify-content-end">
+      {% if add_to_system_url %}<a href="{{ add_to_system_url }}" class="btn btn-sm btn-outline-primary">{% trans "Add to OT system" %}</a>{% endif %}
+      {% if add_conduit_url %}<a href="{{ add_conduit_url }}" class="btn btn-sm btn-outline-primary">{% trans "Add conduit" %}</a>{% endif %}
+      {% if set_zone_url %}<a href="{{ set_zone_url }}" class="btn btn-sm btn-outline-primary">{% trans "Set zone" %}</a>{% endif %}
+    </div>
+  {% endif %}
 </div>

@@ -74,6 +74,29 @@ class PageTests(TestCase):
         self.assertEqual(self.flow.path_confirmed_by, 'admin')
         self.assertPage(self.conduit.get_absolute_url())
 
+    def test_entry_points_on_netbox_pages(self):
+        # Data flows tab on a device, with remote access in its own form.
+        tab = reverse('dcim:device_ot_flows', kwargs={'pk': self.plant.gateway.pk})
+        self.assertContains(self.assertPage(tab), 'Add remote access')
+        self.assertPage(reverse('plugins:netbox_ot:dataflow_add_remote_access'))
+        edit = self.client.get(reverse('plugins:netbox_ot:dataflow_edit', kwargs={'pk': self.access.pk}))
+        self.assertRedirects(edit, reverse('plugins:netbox_ot:dataflow_edit_remote_access', kwargs={'pk': self.access.pk}))
+
+        # Add to OT system from the server's own page.
+        self.assertContains(self.assertPage(self.plant.server.get_absolute_url()), 'Add to OT system')
+        url = reverse('plugins:netbox_ot:device_add_to_system', kwargs={'pk': self.plant.server.pk})
+        self.client.post(url, {'system': self.plant.machine.pk})
+        self.assertIn(self.plant.server, self.plant.machine.devices.all())
+
+    def test_set_zone_on_filtered_prefixes(self):
+        url = reverse('plugins:netbox_ot:prefix_set_zone')
+        self.assertContains(self.assertPage(f'{url}?q=10.41.'), '10.41.0.0/24')
+        # Moving the operations prefix into the cell zone takes it out of operations.
+        prefix = self.plant.operations.prefixes.get()
+        self.client.post(url, {'pk': [prefix.pk], 'zone': self.plant.cell.pk})
+        self.assertIn(prefix, self.plant.cell.prefixes.all())
+        self.assertFalse(self.plant.operations.prefixes.exists())
+
     def test_add_flow_form_takes_source_from_link(self):
         ct = ContentType.objects.get_for_model(OTSystem)
         url = reverse('plugins:netbox_ot:dataflow_add')

@@ -1,17 +1,26 @@
 """
-What the plugin adds to NetBox's own pages, as a small card in the right
-column:
+What the plugin adds to NetBox's own pages, so OT is documented from the
+page a person is already on:
 
-- device and virtual machine: its OT system and zones;
-- prefix: its zone, and the system whose internal network it is in;
-- VRF: the systems using it as their internal network.
-
-A location gets an "OT systems" tab instead (views.LocationOTSystemsView).
+- device and virtual machine: a card with its OT system, zones and the
+  conduits it enforces, with Add to OT system and Add conduit; and a Data
+  flows tab (views.MemberFlowsView);
+- prefix: its zone with Set zone, and the system whose internal network it
+  is in; the prefix list gets a Set zone button for the prefixes it shows;
+- VRF: the systems using it as their internal network;
+- location: an Add OT system button, and an "OT systems" tab
+  (views.LocationOTSystemsView).
 """
+from urllib.parse import urlencode
+
+from django.urls import reverse
+from django.utils.html import format_html
+from django.utils.translation import gettext as _
+
 from netbox.plugins import PluginTemplateExtension
 
 from . import public
-from .models import OTSystem, ZonePrefix
+from .models import Conduit, OTSystem, ZonePrefix
 from .zones import ZoneResolver
 
 TEMPLATE = 'netbox_ot/inc/core_card.html'
@@ -21,6 +30,16 @@ def _can_view(context):
     return context['request'].user.has_perm('netbox_ot.view_otsystem')
 
 
+def _url(name, **params):
+    return f"{reverse(f'plugins:netbox_ot:{name}')}?{urlencode(params)}"
+
+
+def _button(url, label, icon='mdi-plus-thick'):
+    return format_html(
+        '<a href="{}" class="btn btn-primary"><i class="mdi {}" aria-hidden="true"></i> {}</a>', url, icon, label,
+    )
+
+
 class MemberCard(PluginTemplateExtension):
     models = ['dcim.device', 'virtualization.virtualmachine']
 
@@ -28,11 +47,27 @@ class MemberCard(PluginTemplateExtension):
         if not _can_view(self.context):
             return ''
         obj = self.context['object']
+        user = self.context['request'].user
         system = public.system_of(obj)
         zones = sorted(ZoneResolver().zones_of(obj), key=str)
-        if system is None and not zones:
+        is_device = obj._meta.model_name == 'device'
+        conduits = list(Conduit.objects.filter(enforced_by=obj).select_related('zone_a', 'zone_b')) \
+            if is_device else []
+        if system is None and not zones and not conduits:
             return ''
-        return self.render(TEMPLATE, extra_context={'system': system, 'zones': zones})
+        add_to_system_url = add_conduit_url = None
+        if system is None and user.has_perm('netbox_ot.change_otsystem'):
+            add_to_system_url = reverse(f'plugins:netbox_ot:{obj._meta.model_name}_add_to_system', args=[obj.pk])
+        # A device with addresses in two zones sits on a zone boundary: likely a firewall.
+        if is_device and (len(zones) > 1 or conduits) and user.has_perm('netbox_ot.add_conduit'):
+            params = {'enforced_by': obj.pk, 'return_url': obj.get_absolute_url()}
+            if len(zones) == 2:
+                params.update(zone_a=zones[0].pk, zone_b=zones[1].pk)
+            add_conduit_url = _url('conduit_add', **params)
+        return self.render(TEMPLATE, extra_context={
+            'system': system, 'zones': zones, 'conduits': conduits,
+            'add_to_system_url': add_to_system_url, 'add_conduit_url': add_conduit_url,
+        })
 
 
 class PrefixCard(PluginTemplateExtension):
@@ -45,11 +80,26 @@ class PrefixCard(PluginTemplateExtension):
         membership = ZonePrefix.objects.filter(prefix=prefix).select_related('zone').first()
         zone = membership.zone if membership else ZoneResolver().zone_of_prefix(prefix)
         systems = OTSystem.objects.filter(internal_network=prefix.vrf_id) if prefix.vrf_id else OTSystem.objects.none()
-        if zone is None and not systems.exists():
-            return ''
+        set_zone_url = None
+        if self.context['request'].user.has_perm('netbox_ot.change_zone'):
+            set_zone_url = _url('prefix_set_zone', id=prefix.pk, return_url=prefix.get_absolute_url())
         return self.render(TEMPLATE, extra_context={
-            'zones': [zone] if zone else [], 'zone_inherited': membership is None, 'systems': systems,
+            'zones': [zone] if zone else [], 'zone_inherited': zone and membership is None, 'systems': systems,
+            'show_zone': True, 'set_zone_url': set_zone_url,
         })
+
+
+class PrefixListButtons(PluginTemplateExtension):
+    """Set zone for every prefix the list shows, filters and all."""
+    models = ['ipam.prefix']
+
+    def list_buttons(self):
+        request = self.context['request']
+        if not request.user.has_perm('netbox_ot.change_zone'):
+            return ''
+        params = {key: value for key, value in request.GET.lists() if key not in ('page', 'per_page', 'sort')}
+        query = urlencode({**params, 'return_url': request.get_full_path()}, doseq=True)
+        return _button(f"{reverse('plugins:netbox_ot:prefix_set_zone')}?{query}", _('Set zone'), 'mdi-shield-outline')
 
 
 class VRFCard(PluginTemplateExtension):
@@ -64,4 +114,16 @@ class VRFCard(PluginTemplateExtension):
         return self.render(TEMPLATE, extra_context={'systems': systems})
 
 
-template_extensions = (MemberCard, PrefixCard, VRFCard)
+class LocationButtons(PluginTemplateExtension):
+    """Add OT system, with the site and location filled in."""
+    models = ['dcim.location']
+
+    def buttons(self):
+        if not self.context['request'].user.has_perm('netbox_ot.add_otsystem'):
+            return ''
+        location = self.context['object']
+        url = _url('otsystem_add', site=location.site_id, location=location.pk, return_url=location.get_absolute_url())
+        return _button(url, _('Add OT system'))
+
+
+template_extensions = (MemberCard, PrefixCard, PrefixListButtons, VRFCard, LocationButtons)

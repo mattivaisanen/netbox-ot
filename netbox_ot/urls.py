@@ -20,6 +20,13 @@ urlpatterns = [
     path('data-flows/<int:pk>/', include(get_model_urls('netbox_ot', 'dataflow'))),
     path('data-flows/<int:pk>/confirm-path/', views.DataFlowConfirmPathView.as_view(), name='dataflow_confirm_path'),
 
+    path('devices/<int:pk>/add-to-system/', views.DeviceAddToSystemView.as_view(), name='device_add_to_system'),
+    path(
+        'virtual-machines/<int:pk>/add-to-system/', views.VirtualMachineAddToSystemView.as_view(),
+        name='virtualmachine_add_to_system',
+    ),
+    path('prefixes/set-zone/', views.SetZoneView.as_view(), name='prefix_set_zone'),
+
     path('topology/', reports.TopologyView.as_view(), name='topology'),
     path('reports/zone-crossings/', reports.CrossingsReportView.as_view(), name='report_crossings'),
     path('reports/documentation-gaps/', reports.DocumentationGapsView.as_view(), name='report_gaps'),

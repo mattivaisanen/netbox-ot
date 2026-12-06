@@ -125,6 +125,12 @@ Its users are contacts on the flow (Vendor support, Remote user). **Add
 remote access** on a system's Remote access tab starts one with the system
 as target. Its path is checked like any other flow's.
 
+Remote access has its own short form (**Add remote access**): who connects
+(a device, or an outside end by name), to what, via which jump host or
+vendor router, the method, how it is switched on and the procedure. Add
+the people who use it as contacts on the flow afterwards. The ordinary data
+flow form leaves these fields out.
+
 ## Reports
 
 | Report | Shows |
@@ -145,8 +151,19 @@ location and zone.
 
 ## On NetBox's own pages
 
-- A device or virtual machine shows its OT system and zone.
-- A prefix shows its zone; a VRF shows the system it is the internal network
-  of.
-- A location has an **OT systems** tab with the systems in it and below it,
-  and their zones.
+Most documenting starts from the page you are already on:
+
+- **Device or virtual machine**: an OT card with its system, zones and the
+  conduits it enforces. **Add to OT system** when it belongs to none. A
+  device with addresses in two or more zones (a firewall) gets **Add
+  conduit**, with itself as the enforcing device. The **Data flows** tab
+  lists the flows that start, end or pass via it, with **Add data flow**
+  (this device as source) and **Add remote access** (this device as
+  target).
+- **Prefix**: its zone and **Set zone**. The prefix list has a **Set zone**
+  button for every prefix it shows: filter the list (by site, VLAN group,
+  tag), click **Set zone**, pick the zone. Untick a prefix to leave it out.
+- **VRF**: the system it is the internal network of.
+- **Location**: **Add OT system** with the site and location filled in, and
+  an **OT systems** tab with the systems in it and below it, and their
+  zones.

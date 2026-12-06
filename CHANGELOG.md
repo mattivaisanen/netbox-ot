@@ -29,6 +29,13 @@ New:
   zone with a ZIP of CSV files.
 - OT system and zone shown on device, virtual machine, prefix and VRF
   pages; an **OT systems** tab on locations.
+- Document from NetBox's own pages: a **Data flows** tab on devices and
+  VMs with **Add data flow** and **Add remote access**, **Add to OT
+  system** and **Add conduit** on the device's OT card, **Set zone** on a
+  prefix and for every prefix a filtered prefix list shows, and **Add OT
+  system** on locations.
+- Remote access has a short form of its own; the data flow form no longer
+  shows the remote access fields.
 - System kinds and protocols are lists edited in the web UI under
   **OT → Setup**, starting with a common set. TCP (other) and UDP (other)
   cover applications that use their own port; the data flow's ports say

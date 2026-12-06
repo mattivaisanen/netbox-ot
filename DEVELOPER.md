@@ -33,8 +33,8 @@ How the plugin is put together, and why.
 | `topology.py` | Data for the system topology and the zone map. |
 | `reports.py` | Report views, CSV export, the audit report and its ZIP. |
 | `signals.py` | Contact roles after migrate, deleting flows whose device/VM/prefix end is deleted, `links_changed`. |
-| `template_content.py` | Cards on device, VM, prefix and VRF pages. |
-| `views.py` | Model views, the system tabs, Create internal network and the location tab. |
+| `template_content.py` | Cards and buttons on device, VM, prefix, prefix list, VRF and location pages. |
+| `views.py` | Model views, the system tabs, Create internal network, the Data flows tab on devices and VMs, Add to OT system, Set zone, Confirm path and the location tab. |
 | `forms.py`, `filtersets.py`, `tables.py`, `urls.py`, `navigation.py`, `search.py`, `api/` | Standard NetBox UI and REST API. |
 | `settings.py`, `choices.py` | Settings access and contact roles; choice sets (several extendable through `FIELD_CHOICES`). |
 | `management/commands/prepare_ot_uninstall.py` | Clears NetBox rows pointing at the plugin's objects before removal. |
@@ -91,11 +91,27 @@ a device, VM or prefix are deleted by a `pre_delete` receiver, one by one so
 each lands in the change log. A flow whose via (a device or VM, generic like
 the ends) is deleted loses the via instead.
 
+## Entry points on NetBox's pages
+
+Everything is added through documented extension points: `buttons()`,
+`list_buttons()` and `right_page()` in `template_content.py`, and tabs
+registered with `register_model_view()` on `Device`, `VirtualMachine` and
+`Location`. NetBox's bulk action menu can't be extended by a plugin, so the
+prefix list's **Set zone** is a list button that carries the list's filters
+to `SetZoneView`, which lists those prefixes with a checkbox each.
+
+**Add conduit** shows on devices with addresses in two or more zones,
+because that is what a firewall between zones looks like without relying on
+any site's role names.
+
 ## Remote access
 
 Remote access has no model of its own: it is a `DataFlow` whose purpose is
 `PurposeChoices.REMOTE_ACCESS`, with `access_method`, `access_enabled`,
-`procedure` and contacts. An end outside the plant has no object: its
+`procedure` and contacts. It has its own form (`RemoteAccessForm`, views
+`add_remote_access` and `edit_remote_access`); the ordinary edit view
+redirects remote access there, and `DataFlowForm` leaves the remote access
+purpose and fields out. An end outside the plant has no object: its
 `*_type` and `*_id` are empty and `*_external` holds a name. `ZoneResolver`
 puts such an end in the zones marked `outside`. Migration 0003 moved the
 earlier remote access records onto data flows.

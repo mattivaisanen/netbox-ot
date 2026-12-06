@@ -1,0 +1,49 @@
+{% extends 'generic/_base.html' %}
+{% load form_helpers helpers %}
+{% load i18n %}
+{% comment %}Set zone on the prefixes the prefix list was filtered to, or on one prefix.{% endcomment %}
+
+{% block title %}{% trans "Set zone" %}{% endblock %}
+
+{% block content %}
+<form method="post" class="form">
+  {% csrf_token %}
+  <input type="hidden" name="return_url" value="{{ return_url }}">
+  <div class="row">
+    <div class="col col-md-8 col-lg-6">
+      <div class="card">
+        <div class="card-body">{% render_form form %}</div>
+      </div>
+    </div>
+  </div>
+  {% if too_many %}
+    <div class="alert alert-warning">
+      {% trans "Only the first 1000 prefixes are shown. Filter the prefix list first, such as by site or VLAN group." %}
+    </div>
+  {% endif %}
+  <div class="card">
+    <h2 class="card-header">{% trans "Prefixes" %} <span class="badge text-bg-secondary ms-1">{{ rows|length }}</span></h2>
+    <div class="table-responsive">
+      <table class="table table-hover">
+        <thead><tr><th></th><th>{% trans "Prefix" %}</th><th>{% trans "VRF" %}</th><th>{% trans "Zone now" %}</th></tr></thead>
+        <tbody>
+          {% for prefix, zone in rows %}
+            <tr>
+              <td><input type="checkbox" class="form-check-input" name="pk" value="{{ prefix.pk }}" checked aria-label="{{ prefix }}"></td>
+              <td>{{ prefix|linkify }}</td>
+              <td>{{ prefix.vrf|default_if_none:_("Global") }}</td>
+              <td>{{ zone|linkify|placeholder }}</td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="4" class="text-muted">{% trans "No prefixes match." %}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <div class="text-end my-3">
+    <a href="{{ return_url }}" class="btn btn-outline-secondary">{% trans "Cancel" %}</a>
+    <button type="submit" class="btn btn-primary">{% trans "Set zone" %}</button>
+  </div>
+</form>
+{% endblock %}

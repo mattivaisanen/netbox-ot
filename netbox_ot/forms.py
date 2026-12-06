@@ -319,9 +319,22 @@ class InternalNetworkForm(forms.Form):
             raise forms.ValidationError(_('Not a valid prefix.'))
 
 
+class AddToSystemForm(forms.Form):
+    """Add a device or virtual machine to an existing OT system, from its own page."""
+    system = DynamicModelChoiceField(label=_('OT system'), queryset=OTSystem.objects.all())
+
+
 #
 # Zones
 #
+
+class SetZoneForm(forms.Form):
+    """Put the chosen prefixes in a zone, or take them out of their zone."""
+    zone = DynamicModelChoiceField(
+        label=_('Zone'), queryset=Zone.objects.all(), required=False,
+        help_text=_('Leave empty to take the prefixes out of their zone.'),
+    )
+
 
 class ZoneForm(PrimaryModelForm):
     prefixes = DynamicModelMultipleChoiceField(
@@ -440,7 +453,12 @@ class ConduitFilterForm(PrimaryModelFilterSetForm):
 # Data flows
 #
 
-class DataFlowForm(GenericObjectFormMixin, PrimaryModelForm):
+class FlowFormBase(GenericObjectFormMixin, PrimaryModelForm):
+    """
+    What the data flow and remote access forms share: the two ends, the
+    protocol, and the path. Both edit the same model; remote access is a
+    data flow whose purpose is remote access.
+    """
     protocol = DynamicModelChoiceField(label=_('Protocol'), queryset=Protocol.objects.all(), quick_add=True)
     source = GenericObjectChoiceField(
         label=_('Source'), content_type_queryset=flow_end_types(), selector=True, hx_target_id='source',
@@ -449,10 +467,6 @@ class DataFlowForm(GenericObjectFormMixin, PrimaryModelForm):
     target = GenericObjectChoiceField(
         label=_('Target'), content_type_queryset=flow_end_types(), selector=True, hx_target_id='target',
         required=False,
-    )
-    target_address = DynamicModelChoiceField(
-        label=_('Target address'), queryset=IPAddress.objects.all(), required=False, selector=True,
-        help_text=_('The address actually dialled, such as a NAT outside address.'),
     )
     ports = NumericArrayField(
         label=_('Ports'), base_field=forms.IntegerField(min_value=1, max_value=65535), required=False,
@@ -472,28 +486,7 @@ class DataFlowForm(GenericObjectFormMixin, PrimaryModelForm):
             "flow's page instead."
         ),
     )
-    procedure = forms.CharField(
-        label=_('Procedure'), required=False, widget=forms.Textarea(attrs={'rows': 4}),
-        help_text=_('How remote access is requested and switched on.') + ' ' + MARKDOWN_HELP,
-    )
     comments = CommentField()
-
-    fieldsets = (
-        FieldSet('source', 'source_external', name=_('Source'), html_id='source'),
-        FieldSet('target', 'target_external', 'target_address', name=_('Target'), html_id='target'),
-        FieldSet('protocol', 'ports', 'direction', 'purpose', 'needed_for_production', name=_('Conversation')),
-        FieldSet('access_method', 'access_enabled', 'procedure', name=_('Remote access')),
-        FieldSet('via', 'path', name=_('Path'), html_id='path'),
-        FieldSet('status', 'description', 'tags', name=_('Details')),
-    )
-
-    class Meta:
-        model = DataFlow
-        fields = (
-            'source_external', 'target_external', 'target_address', 'protocol', 'ports', 'direction', 'purpose',
-            'needed_for_production', 'access_method', 'access_enabled', 'procedure', 'status',
-            'description', 'owner', 'comments', 'tags',
-        )
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -509,6 +502,81 @@ class DataFlowForm(GenericObjectFormMixin, PrimaryModelForm):
             waypoints = ZoneResolver().flow_waypoints(self.instance)
             self.instance.confirm_path(paths.in_order(self.cleaned_data['path'], waypoints), _current_user())
         return super().save(*args, **kwargs)
+
+
+class DataFlowForm(FlowFormBase):
+    """A data flow other than remote access, which has a form of its own."""
+    purpose = forms.ChoiceField(label=_('Purpose'), choices=())
+    target_address = DynamicModelChoiceField(
+        label=_('Target address'), queryset=IPAddress.objects.all(), required=False, selector=True,
+        help_text=_('The address actually dialled, when it is not the target\'s own, such as a NAT outside address.'),
+    )
+
+    fieldsets = (
+        FieldSet('source', 'source_external', name=_('Source'), html_id='source'),
+        FieldSet('target', 'target_external', name=_('Target'), html_id='target'),
+        FieldSet('protocol', 'ports', 'direction', 'purpose', 'needed_for_production', name=_('Conversation')),
+        FieldSet('via', 'path', name=_('Path'), html_id='path'),
+        FieldSet('status', 'description', 'tags', name=_('Details')),
+        FieldSet('target_address', name=_('NAT')),
+    )
+
+    class Meta:
+        model = DataFlow
+        fields = (
+            'source_external', 'target_external', 'target_address', 'protocol', 'ports', 'direction', 'purpose',
+            'needed_for_production', 'status', 'description', 'owner', 'comments', 'tags',
+        )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['purpose'].choices = add_blank_choice([
+            (value, label) for value, label in PurposeChoices if value != PurposeChoices.REMOTE_ACCESS
+        ])
+
+
+class RemoteAccessForm(FlowFormBase):
+    """
+    Add remote access: who connects, to what, through what, and how it is
+    switched on. Who may use it is added afterwards as contacts on the flow.
+    """
+    source = GenericObjectChoiceField(
+        label=_('Who connects'), content_type_queryset=flow_end_types(), selector=True, hx_target_id='source',
+        required=False, help_text=_('A device in NetBox, or leave empty and name the outside end below.'),
+    )
+    target = GenericObjectChoiceField(
+        label=_('To what'), content_type_queryset=flow_end_types(), selector=True, hx_target_id='target',
+        required=False, help_text=_('The system, gateway or device reached.'),
+    )
+    via = GenericObjectChoiceField(
+        label=_('Via'), content_type_queryset=flow_via_types(), selector=True, hx_target_id='path',
+        required=False, help_text=_('The jump host or vendor router the connection goes through.'),
+    )
+    procedure = forms.CharField(
+        label=_('Procedure'), required=False, widget=forms.Textarea(attrs={'rows': 4}),
+        help_text=_('How remote access is requested and switched on.') + ' ' + MARKDOWN_HELP,
+    )
+
+    fieldsets = (
+        FieldSet('source', 'source_external', name=_('Who connects'), html_id='source'),
+        FieldSet('target', name=_('To what'), html_id='target'),
+        FieldSet('via', 'path', name=_('Path'), html_id='path'),
+        FieldSet('access_method', 'access_enabled', 'procedure', name=_('Access')),
+        FieldSet('protocol', 'ports', 'status', 'description', 'tags', name=_('Details')),
+    )
+
+    class Meta:
+        model = DataFlow
+        fields = (
+            'source_external', 'protocol', 'ports', 'access_method', 'access_enabled', 'procedure', 'status',
+            'description', 'owner', 'comments', 'tags',
+        )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.instance.purpose = PurposeChoices.REMOTE_ACCESS
+        self.fields['source_external'].label = _('Outside, by name')
+        self.fields['source_external'].help_text = _('Such as the vendor\'s support portal.')
 
 
 class DataFlowBulkEditForm(PrimaryModelBulkEditForm):

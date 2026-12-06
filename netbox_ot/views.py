@@ -1,7 +1,7 @@
 from django.contrib import messages
 from django.contrib.contenttypes.models import ContentType
 from django.db import transaction
-from django.db.models import Count
+from django.db.models import Count, Q
 from django.http import HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -10,15 +10,17 @@ from django.utils.translation import gettext as _
 from django.utils.translation import gettext_lazy
 from django.views.generic import View
 
-from dcim.models import Location
+from dcim.models import Device, Location
+from ipam.filtersets import PrefixFilterSet
 from ipam.models import VRF, IPAddress, Prefix
 from netbox.views import generic
 from utilities.views import ConditionalLoginRequiredMixin, ViewTab, register_model_view
+from virtualization.models import VirtualMachine
 
-from . import filtersets, findings, forms, tables, topology
+from . import filtersets, findings, forms, public, tables, topology
 from .choices import PurposeChoices
 from .filtersets import flows_at_systems_q
-from .models import Conduit, DataFlow, OTSystem, Protocol, SystemKind, Zone, with_flow_count
+from .models import Conduit, DataFlow, OTSystem, Protocol, SystemKind, Zone, ZonePrefix, with_flow_count
 from .paths import skips_level
 from .zones import ZoneResolver
 
@@ -596,6 +598,21 @@ class DataFlowEditView(generic.ObjectEditView):
     queryset = DataFlow.objects.all()
     form = forms.DataFlowForm
 
+    def dispatch(self, request, *args, **kwargs):
+        # Remote access has its own form; send its Edit button there.
+        if DataFlow.objects.filter(pk=kwargs.get('pk'), purpose=PurposeChoices.REMOTE_ACCESS).exists():
+            url = reverse('plugins:netbox_ot:dataflow_edit_remote_access', kwargs={'pk': kwargs['pk']})
+            return redirect(f"{url}?{request.GET.urlencode()}" if request.GET else url)
+        return super().dispatch(request, *args, **kwargs)
+
+
+@register_model_view(DataFlow, 'add_remote_access', path='add-remote-access', detail=False)
+@register_model_view(DataFlow, 'edit_remote_access', path='edit-remote-access')
+class RemoteAccessEditView(generic.ObjectEditView):
+    """Add remote access: a data flow with the remote access purpose, with a form of its own."""
+    queryset = DataFlow.objects.all()
+    form = forms.RemoteAccessForm
+
 
 @register_model_view(DataFlow, 'delete')
 class DataFlowDeleteView(generic.ObjectDeleteView):
@@ -621,6 +638,151 @@ class DataFlowBulkDeleteView(generic.BulkDeleteView):
     queryset = DataFlow.objects.all()
     filterset = filtersets.DataFlowFilterSet
     table = tables.DataFlowTable
+
+
+#
+# Entry points on NetBox's own pages
+#
+
+def flows_at_q(obj):
+    """Q for data flows that start, end or pass via a device or virtual machine."""
+    content_type = ContentType.objects.get_for_model(obj)
+    return (
+        Q(source_type=content_type, source_id=obj.pk) | Q(target_type=content_type, target_id=obj.pk)
+        | Q(via_type=content_type, via_id=obj.pk)
+    )
+
+
+class MemberFlowsView(generic.ObjectChildrenView):
+    """The Data flows tab on a device or VM, with Add data flow and Add remote access from it."""
+    child_model = DataFlow
+    table = tables.DataFlowTable
+    filterset = filtersets.DataFlowFilterSet
+    filterset_form = forms.DataFlowFilterForm
+    template_name = 'netbox_ot/member_flows.html'
+    tab = ViewTab(
+        label=gettext_lazy('Data flows'), weight=2050, permission='netbox_ot.view_dataflow',
+        badge=lambda obj: DataFlow.objects.filter(flows_at_q(obj)).count(),
+    )
+
+    def get_children(self, request, parent):
+        return DataFlow.objects.restrict(request.user, 'view').filter(flows_at_q(parent)).select_related(
+            'protocol', 'target_address',
+        ).prefetch_related('source', 'target', 'via', 'tags')
+
+    def get_extra_context(self, request, instance):
+        return {'object_type': ContentType.objects.get_for_model(instance)}
+
+
+@register_model_view(Device, 'ot_flows', path='data-flows')
+class DeviceFlowsView(MemberFlowsView):
+    queryset = Device.objects.all()
+
+
+@register_model_view(VirtualMachine, 'ot_flows', path='data-flows')
+class VirtualMachineFlowsView(MemberFlowsView):
+    queryset = VirtualMachine.objects.all()
+
+
+class AddToSystemView(ConditionalLoginRequiredMixin, View):
+    """Add to OT system, from a device or VM that belongs to none."""
+    model = None
+    template_name = 'netbox_ot/add_to_system.html'
+
+    def _render(self, request, obj, form):
+        return render(request, self.template_name, {'object': obj, 'form': form, 'return_url': obj.get_absolute_url()})
+
+    def get(self, request, pk):
+        obj = get_object_or_404(self.model.objects.restrict(request.user, 'view'), pk=pk)
+        form = forms.AddToSystemForm()
+        form.fields['system'].widget.add_query_params({'site_id': obj.site_id} if obj.site_id else {})
+        return self._render(request, obj, form)
+
+    def post(self, request, pk):
+        obj = get_object_or_404(self.model.objects.restrict(request.user, 'view'), pk=pk)
+        form = forms.AddToSystemForm(request.POST)
+        if not form.is_valid():
+            return self._render(request, obj, form)
+        system = form.cleaned_data['system']
+        if not request.user.has_perm('netbox_ot.change_otsystem', system):
+            return HttpResponseForbidden()
+        if public.system_of(obj):
+            messages.error(request, _('{obj} already belongs to an OT system.').format(obj=obj))
+            return redirect(obj.get_absolute_url())
+        system.snapshot()
+        members = system.devices if isinstance(obj, Device) else system.virtual_machines
+        members.add(obj)
+        messages.success(request, _('Added {obj} to {system}.').format(obj=obj, system=system))
+        return redirect(obj.get_absolute_url())
+
+
+class DeviceAddToSystemView(AddToSystemView):
+    model = Device
+
+
+class VirtualMachineAddToSystemView(AddToSystemView):
+    model = VirtualMachine
+
+
+class SetZoneView(ConditionalLoginRequiredMixin, View):
+    """
+    Set zone on many prefixes at once. Opened from the prefix list with its
+    filters (so "filter, then set zone" zones a whole site or VLAN group),
+    or from one prefix's page.
+    """
+    template_name = 'netbox_ot/set_zone.html'
+    #: More than this many prefixes is almost certainly an unfiltered list.
+    limit = 1000
+
+    def _prefixes(self, request, params):
+        queryset = Prefix.objects.restrict(request.user, 'view').select_related('vrf')
+        return PrefixFilterSet(params, queryset).qs.order_by('vrf', 'prefix')
+
+    def get(self, request):
+        prefixes = list(self._prefixes(request, request.GET)[:self.limit + 1])
+        zones = {row.prefix_id: row.zone for row in ZonePrefix.objects.filter(
+            prefix__in=prefixes[:self.limit],
+        ).select_related('zone')}
+        rows = [(prefix, zones.get(prefix.pk)) for prefix in prefixes[:self.limit]]
+        return render(request, self.template_name, {
+            'form': forms.SetZoneForm(initial={'zone': request.GET.get('zone')}),
+            'rows': rows,
+            'too_many': len(prefixes) > self.limit,
+            'return_url': request.GET.get('return_url') or reverse('ipam:prefix_list'),
+        })
+
+    def post(self, request):
+        form = forms.SetZoneForm(request.POST)
+        prefixes = Prefix.objects.restrict(request.user, 'view').filter(pk__in=request.POST.getlist('pk'))
+        return_url = request.POST.get('return_url') or reverse('ipam:prefix_list')
+        if not form.is_valid() or not prefixes.exists():
+            messages.error(request, _('Choose at least one prefix.'))
+            return redirect(return_url)
+        zone = form.cleaned_data['zone']
+        current = {
+            row.prefix_id: row.zone for row in ZonePrefix.objects.filter(prefix__in=prefixes).select_related('zone')
+        }
+        changed_zones = {zone, *current.values()} - {None}
+        if not all(request.user.has_perm('netbox_ot.change_zone', z) for z in changed_zones):
+            return HttpResponseForbidden()
+        with transaction.atomic():
+            # Through each zone's own prefixes, so the change log shows it on the zones.
+            for old in set(current.values()):
+                moving = [p for p in prefixes if current.get(p.pk) == old and old != zone]
+                if moving:
+                    old.snapshot()
+                    old.prefixes.remove(*moving)
+            if zone:
+                adding = [p for p in prefixes if current.get(p.pk) != zone]
+                if adding:
+                    zone.snapshot()
+                    zone.prefixes.add(*adding)
+        count = prefixes.count()
+        if zone:
+            messages.success(request, _('{count} prefixes are now in {zone}.').format(count=count, zone=zone))
+        else:
+            messages.success(request, _('{count} prefixes are in no zone now.').format(count=count))
+        return redirect(return_url)
 
 
 #
