@@ -136,12 +136,16 @@ class ProtocolFilterForm(OrganizationalModelFilterSetForm):
 #
 
 class OTSystemForm(TenancyForm, PrimaryModelForm):
-    kind = DynamicModelChoiceField(label=_('Kind'), queryset=SystemKind.objects.all(), required=False)
+    kind = DynamicModelChoiceField(
+        label=_('Kind'), queryset=SystemKind.objects.all(), required=False, quick_add=True,
+    )
     site = DynamicModelChoiceField(label=_('Site'), queryset=Site.objects.all(), selector=True)
     location = DynamicModelChoiceField(
         label=_('Location'), queryset=Location.objects.all(), required=False, query_params={'site_id': '$site'},
     )
-    vendor = DynamicModelChoiceField(label=_('Vendor'), queryset=Manufacturer.objects.all(), required=False)
+    vendor = DynamicModelChoiceField(
+        label=_('Vendor'), queryset=Manufacturer.objects.all(), required=False, quick_add=True,
+    )
     internal_network = DynamicModelChoiceField(
         label=_('Internal network'), queryset=VRF.objects.all(), required=False,
         help_text=_("The machine's own LAN, as a VRF."),
@@ -152,7 +156,6 @@ class OTSystemForm(TenancyForm, PrimaryModelForm):
     )
     devices = DynamicModelMultipleChoiceField(
         label=_('Devices'), queryset=Device.objects.all(), required=False, selector=True,
-        help_text=_('A device belongs to at most one system.'),
     )
     virtual_machines = DynamicModelMultipleChoiceField(
         label=_('Virtual machines'), queryset=VirtualMachine.objects.all(), required=False, selector=True,
@@ -427,7 +430,7 @@ class ConduitFilterForm(PrimaryModelFilterSetForm):
 #
 
 class DataFlowForm(GenericObjectFormMixin, PrimaryModelForm):
-    protocol = DynamicModelChoiceField(label=_('Protocol'), queryset=Protocol.objects.all())
+    protocol = DynamicModelChoiceField(label=_('Protocol'), queryset=Protocol.objects.all(), quick_add=True)
     source = GenericObjectChoiceField(
         label=_('Source'), content_type_queryset=flow_end_types(), selector=True, hx_target_id='source',
         required=False, help_text=_('The side that opens the connection.'),

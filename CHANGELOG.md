@@ -30,6 +30,8 @@ New:
   **OT → Setup**, starting with a common set. TCP (other) and UDP (other)
   cover applications that use their own port; the data flow's ports say
   which.
+- A **+** button next to Vendor and Kind on systems and Protocol on data
+  flows adds a new entry without leaving the form.
 - REST API for all objects, and `netbox_ot.public` for other plugins
   (API version 1).
 - `prepare_ot_uninstall` command for removing the plugin cleanly.
