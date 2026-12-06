@@ -21,7 +21,9 @@ PLUGINS_CONFIG = {
 **OT → Setup**, like device roles: rename, add or delete entries there. The
 plugin starts with a common set (production machine, material handling,
 control system, server or application; OPC UA, Modbus TCP, S7, EtherNet/IP,
-MQTT, SMB, FTP, HTTPS, RDP, VNC, SSH, NTP, IPsec, OpenVPN).
+MQTT, SMB, FTP, HTTPS, RDP, VNC, SSH, NTP, IPsec, OpenVPN, and TCP (other)
+and UDP (other) for applications with their own protocol on a port of their
+own; give that port on the data flow).
 
 The lists below can be replaced or extended with NetBox's `FIELD_CHOICES`
 setting, so a plant can use its own terms. Add `+` to the key to extend the

@@ -136,6 +136,7 @@ class DataFlowFilterSet(PrimaryModelFilterSet):
     protocol = django_filters.ModelMultipleChoiceFilter(
         field_name='protocol__slug', queryset=Protocol.objects.all(), to_field_name='slug', label=_('Protocol (slug)'),
     )
+    port = django_filters.NumberFilter(method='filter_port', label=_('Port'))
     purpose = django_filters.MultipleChoiceFilter(choices=PurposeChoices)
     direction = django_filters.MultipleChoiceFilter(choices=DirectionChoices)
     status = django_filters.MultipleChoiceFilter(choices=FlowStatusChoices)
@@ -173,6 +174,11 @@ class DataFlowFilterSet(PrimaryModelFilterSet):
         if not value:
             return queryset
         return queryset.filter(flows_at_systems_q(value))
+
+    def filter_port(self, queryset, name, value):
+        if value is None:
+            return queryset
+        return queryset.filter(ports__contains=[value])
 
 
 def flows_at_systems_q(systems, ends=('source', 'target')):

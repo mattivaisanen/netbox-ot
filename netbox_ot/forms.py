@@ -442,7 +442,9 @@ class DataFlowForm(GenericObjectFormMixin, PrimaryModelForm):
     )
     ports = NumericArrayField(
         label=_('Ports'), base_field=forms.IntegerField(min_value=1, max_value=65535), required=False,
-        help_text=_('Comma-separated, such as 4840 or 1194,443'),
+        help_text=_(
+            'Comma-separated, such as 4840 or 1194,443. With TCP (other) or UDP (other), the application\'s own port.'
+        ),
     )
     conduit = DynamicModelChoiceField(
         label=_('Conduit'), queryset=Conduit.objects.all(), required=False,
@@ -535,7 +537,9 @@ class DataFlowFilterForm(PrimaryModelFilterSetForm):
     model = DataFlow
     fieldsets = (
         FieldSet('q', 'filter_id', 'tag'),
-        FieldSet('system_id', 'protocol_id', 'purpose', 'needed_for_production', 'outside', name=_('Conversation')),
+        FieldSet(
+            'system_id', 'protocol_id', 'port', 'purpose', 'needed_for_production', 'outside', name=_('Conversation'),
+        ),
         FieldSet('access_method', 'access_enabled', name=_('Remote access')),
         FieldSet('conduit_id', 'status', name=_('Details')),
     )
@@ -545,6 +549,7 @@ class DataFlowFilterForm(PrimaryModelFilterSetForm):
     protocol_id = DynamicModelMultipleChoiceField(
         label=_('Protocol'), queryset=Protocol.objects.all(), required=False,
     )
+    port = forms.IntegerField(label=_('Port'), min_value=1, max_value=65535, required=False)
     purpose = forms.MultipleChoiceField(label=_('Purpose'), choices=PurposeChoices, required=False)
     needed_for_production = forms.NullBooleanField(
         label=_('Needed for production'), required=False, widget=forms.Select(choices=BOOLEAN_WITH_BLANK_CHOICES),

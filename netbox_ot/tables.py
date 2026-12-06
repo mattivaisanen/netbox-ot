@@ -122,7 +122,7 @@ class DataFlowTable(PrimaryModelTable):
             'needed_for_production', 'conduit', 'status', 'access_method', 'access_enabled', 'description', 'tags',
             'created', 'last_updated',
         )
-        default_columns = ('pk', 'id', 'source', 'target', 'protocol', 'purpose', 'conduit')
+        default_columns = ('pk', 'id', 'source', 'target', 'protocol', 'ports', 'purpose', 'conduit')
 
 
 class RemoteAccessTable(DataFlowTable):
