@@ -5,6 +5,7 @@ endpoints: filtering, `brief`, bulk changes and the same permissions.
 
 | Endpoint | Objects |
 |---|---|
+| `/api/plugins/ot/system-kinds/`, `/api/plugins/ot/protocols/` | The editable lists of system kinds and protocols. |
 | `/api/plugins/ot/systems/` | OT systems. `devices` and `virtual_machines` are lists of IDs when writing. |
 | `/api/plugins/ot/zones/` | Zones. `prefixes` is a list of prefix IDs. |
 | `/api/plugins/ot/conduits/` | Conduits. `enforced_by` is a list of device IDs. |
@@ -22,7 +23,7 @@ curl -X POST -H "Authorization: Token $TOKEN" -H "Content-Type: application/json
   https://netbox.example.com/api/plugins/ot/data-flows/ --data '{
     "source_type": "netbox_ot.otsystem", "source_id": 12,
     "target_type": "dcim.device", "target_id": 345,
-    "protocol": "opc_ua", "ports": [4840], "purpose": "production_data",
+    "protocol": 1, "ports": [4840], "purpose": "production_data",
     "needed_for_production": true
   }'
 ```

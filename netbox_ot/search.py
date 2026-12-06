@@ -1,6 +1,6 @@
 from netbox.search import SearchIndex
 
-from .models import Conduit, DataFlow, OTSystem, Zone
+from .models import Conduit, DataFlow, OTSystem, Protocol, SystemKind, Zone
 
 
 class OTSystemIndex(SearchIndex):
@@ -46,4 +46,20 @@ class DataFlowIndex(SearchIndex):
     display_attrs = ('protocol', 'purpose', 'status')
 
 
-indexes = (OTSystemIndex, ZoneIndex, ConduitIndex, DataFlowIndex)
+class SystemKindIndex(SearchIndex):
+    model = SystemKind
+    fields = (
+        ('name', 100),
+        ('description', 500),
+    )
+
+
+class ProtocolIndex(SearchIndex):
+    model = Protocol
+    fields = (
+        ('name', 100),
+        ('description', 500),
+    )
+
+
+indexes = (OTSystemIndex, ZoneIndex, ConduitIndex, DataFlowIndex, SystemKindIndex, ProtocolIndex)

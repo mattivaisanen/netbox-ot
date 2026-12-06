@@ -4,7 +4,7 @@ from django.contrib.auth import get_user_model
 from dcim.models import Device, DeviceRole, DeviceType, Interface, Manufacturer, Site
 from ipam.models import VRF, IPAddress, Prefix
 
-from ..models import DataFlow, OTSystem, Zone
+from ..models import DataFlow, OTSystem, Protocol, Zone
 
 
 def make_superuser(name='admin'):
@@ -51,7 +51,8 @@ class Plant:
 
 
 def flow(source, target, **fields):
-    fields.setdefault('protocol', 'opc_ua')
+    # Protocols by slug, from the starting list the migrations make.
+    fields['protocol'] = Protocol.objects.get(slug=fields.get('protocol', 'opc_ua'))
     fields.setdefault('purpose', 'production_data')
     data_flow = DataFlow(**fields)
     if source is not None:

@@ -61,7 +61,7 @@
           {% for row in systems %}
             <tr>
               <td>{{ row.system|linkify }}</td>
-              <td>{{ row.system.get_kind_display }}</td>
+              <td>{{ row.system.kind|placeholder }}</td>
               <td>{{ row.system.location|default:row.system.site }}</td>
               <td>{{ row.system.get_criticality_display }}</td>
               <td>{{ row.system.get_knowledge_display }}</td>

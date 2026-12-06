@@ -5,7 +5,7 @@ from django.urls import reverse
 
 from dcim.models import Location
 
-from ..models import Conduit, OTSystem
+from ..models import Conduit, OTSystem, Protocol, SystemKind
 from .utils import Plant, flow, make_superuser
 
 
@@ -29,7 +29,8 @@ class PageTests(TestCase):
     def test_lists_and_details(self):
         for model, obj in (
             ('otsystem', self.plant.machine), ('zone', self.plant.cell), ('conduit', self.conduit),
-            ('dataflow', self.access),
+            ('dataflow', self.access), ('systemkind', SystemKind.objects.first()),
+            ('protocol', Protocol.objects.first()),
         ):
             self.assertPage(reverse(f'plugins:netbox_ot:{model}_list'))
             self.assertPage(obj.get_absolute_url())

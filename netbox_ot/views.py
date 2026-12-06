@@ -4,6 +4,7 @@ from django.db import transaction
 from django.db.models import Count
 from django.http import HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils.translation import gettext as _
 from django.utils.translation import gettext_lazy
 from django.views.generic import View
@@ -16,7 +17,7 @@ from utilities.views import ConditionalLoginRequiredMixin, ViewTab, register_mod
 from . import filtersets, findings, forms, integrations, tables, topology
 from .choices import PurposeChoices
 from .filtersets import flows_at_systems_q
-from .models import Conduit, DataFlow, OTSystem, Zone
+from .models import Conduit, DataFlow, OTSystem, Protocol, SystemKind, Zone
 from .zones import ZoneResolver
 
 
@@ -26,12 +27,124 @@ def _contacts_by_role(obj):
 
 
 #
+# System kinds and protocols
+#
+
+@register_model_view(SystemKind, 'list', path='', detail=False)
+class SystemKindListView(generic.ObjectListView):
+    queryset = SystemKind.objects.annotate(system_count=Count('systems'))
+    filterset = filtersets.SystemKindFilterSet
+    filterset_form = forms.SystemKindFilterForm
+    table = tables.SystemKindTable
+
+
+@register_model_view(SystemKind)
+class SystemKindView(generic.ObjectView):
+    queryset = SystemKind.objects.all()
+    template_name = 'netbox_ot/list_entry.html'
+
+    def get_extra_context(self, request, instance):
+        return {
+            'count': instance.systems.restrict(request.user, 'view').count(),
+            'count_label': _('OT systems'),
+            'count_url': f"{reverse('plugins:netbox_ot:otsystem_list')}?kind_id={instance.pk}",
+        }
+
+
+@register_model_view(SystemKind, 'add', detail=False)
+@register_model_view(SystemKind, 'edit')
+class SystemKindEditView(generic.ObjectEditView):
+    queryset = SystemKind.objects.all()
+    form = forms.SystemKindForm
+
+
+@register_model_view(SystemKind, 'delete')
+class SystemKindDeleteView(generic.ObjectDeleteView):
+    queryset = SystemKind.objects.all()
+
+
+@register_model_view(SystemKind, 'bulk_import', path='import', detail=False)
+class SystemKindBulkImportView(generic.BulkImportView):
+    queryset = SystemKind.objects.all()
+    model_form = forms.SystemKindImportForm
+
+
+@register_model_view(SystemKind, 'bulk_edit', path='edit', detail=False)
+class SystemKindBulkEditView(generic.BulkEditView):
+    queryset = SystemKind.objects.all()
+    filterset = filtersets.SystemKindFilterSet
+    table = tables.SystemKindTable
+    form = forms.SystemKindBulkEditForm
+
+
+@register_model_view(SystemKind, 'bulk_delete', path='delete', detail=False)
+class SystemKindBulkDeleteView(generic.BulkDeleteView):
+    queryset = SystemKind.objects.all()
+    filterset = filtersets.SystemKindFilterSet
+    table = tables.SystemKindTable
+
+
+@register_model_view(Protocol, 'list', path='', detail=False)
+class ProtocolListView(generic.ObjectListView):
+    queryset = Protocol.objects.annotate(flow_count=Count('data_flows'))
+    filterset = filtersets.ProtocolFilterSet
+    filterset_form = forms.ProtocolFilterForm
+    table = tables.ProtocolTable
+
+
+@register_model_view(Protocol)
+class ProtocolView(generic.ObjectView):
+    queryset = Protocol.objects.all()
+    template_name = 'netbox_ot/list_entry.html'
+
+    def get_extra_context(self, request, instance):
+        return {
+            'count': instance.data_flows.restrict(request.user, 'view').count(),
+            'count_label': _('Data flows'),
+            'count_url': f"{reverse('plugins:netbox_ot:dataflow_list')}?protocol_id={instance.pk}",
+        }
+
+
+@register_model_view(Protocol, 'add', detail=False)
+@register_model_view(Protocol, 'edit')
+class ProtocolEditView(generic.ObjectEditView):
+    queryset = Protocol.objects.all()
+    form = forms.ProtocolForm
+
+
+@register_model_view(Protocol, 'delete')
+class ProtocolDeleteView(generic.ObjectDeleteView):
+    queryset = Protocol.objects.all()
+
+
+@register_model_view(Protocol, 'bulk_import', path='import', detail=False)
+class ProtocolBulkImportView(generic.BulkImportView):
+    queryset = Protocol.objects.all()
+    model_form = forms.ProtocolImportForm
+
+
+@register_model_view(Protocol, 'bulk_edit', path='edit', detail=False)
+class ProtocolBulkEditView(generic.BulkEditView):
+    queryset = Protocol.objects.all()
+    filterset = filtersets.ProtocolFilterSet
+    table = tables.ProtocolTable
+    form = forms.ProtocolBulkEditForm
+
+
+@register_model_view(Protocol, 'bulk_delete', path='delete', detail=False)
+class ProtocolBulkDeleteView(generic.BulkDeleteView):
+    queryset = Protocol.objects.all()
+    filterset = filtersets.ProtocolFilterSet
+    table = tables.ProtocolTable
+
+
+#
 # OT systems
 #
 
 @register_model_view(OTSystem, 'list', path='', detail=False)
 class OTSystemListView(generic.ObjectListView):
-    queryset = OTSystem.objects.select_related('site', 'location', 'vendor', 'tenant').annotate(
+    queryset = OTSystem.objects.select_related('kind', 'site', 'location', 'vendor', 'tenant').annotate(
         device_count=Count('device_memberships', distinct=True),
     ).prefetch_related('tags')
     filterset = filtersets.OTSystemFilterSet
@@ -400,7 +513,7 @@ class ConduitBulkDeleteView(generic.BulkDeleteView):
 
 @register_model_view(DataFlow, 'list', path='', detail=False)
 class DataFlowListView(generic.ObjectListView):
-    queryset = DataFlow.objects.select_related('conduit', 'target_address').prefetch_related(
+    queryset = DataFlow.objects.select_related('protocol', 'conduit', 'target_address').prefetch_related(
         'source', 'target', 'tags',
     )
     filterset = filtersets.DataFlowFilterSet

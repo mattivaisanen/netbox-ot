@@ -400,7 +400,7 @@ class AuditView(ReportView):
                 for band in context['zone_map']['bands']
             ]),
             'systems.csv': (['System', 'Kind', 'Location', 'Criticality', 'Knowledge', 'Vendor support', 'Owner'], [
-                [row['system'].name, row['system'].get_kind_display(), row['system'].location or row['system'].site,
+                [row['system'].name, row['system'].kind or '', row['system'].location or row['system'].site,
                  row['system'].get_criticality_display(), row['system'].get_knowledge_display(),
                  row['system'].get_vendor_support_display(), row['owner'] or '']
                 for row in context['systems']

@@ -34,7 +34,7 @@
     {% for system in systems %}
       <li class="list-group-item">
         <div class="d-flex flex-wrap justify-content-between gap-2">
-          <span><span class="fw-bold">{{ system|linkify }}</span> <span class="text-secondary small">{{ system.location|default:system.site }} · {{ system.get_kind_display }}</span></span>
+          <span><span class="fw-bold">{{ system|linkify }}</span> <span class="text-secondary small">{{ system.location|default:system.site }}{% if system.kind %} · {{ system.kind }}{% endif %}</span></span>
           {% if open_system == system %}
             <a href="?location_id={{ location.pk|default:'' }}&zone_id={{ zone.pk|default:'' }}">{% trans "Hide" %}</a>
           {% else %}

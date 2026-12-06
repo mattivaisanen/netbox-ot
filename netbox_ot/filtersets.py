@@ -5,7 +5,7 @@ from django.utils.translation import gettext_lazy as _
 
 from dcim.models import Device, Location, Manufacturer, Site
 from ipam.models import VRF, Prefix
-from netbox.filtersets import PrimaryModelFilterSet
+from netbox.filtersets import OrganizationalModelFilterSet, PrimaryModelFilterSet
 from tenancy.filtersets import TenancyFilterSet
 from utilities.filters import ContentTypeFilter, TreeNodeMultipleChoiceFilter
 from virtualization.models import VirtualMachine
@@ -17,18 +17,31 @@ from .choices import (
     DirectionChoices,
     FlowStatusChoices,
     KnowledgeChoices,
-    ProtocolChoices,
     PurposeChoices,
-    SystemKindChoices,
     SystemStatusChoices,
     VendorSupportChoices,
     ZoneLevelChoices,
 )
-from .models import Conduit, DataFlow, OTSystem, Zone
+from .models import Conduit, DataFlow, OTSystem, Protocol, SystemKind, Zone
+
+
+class SystemKindFilterSet(OrganizationalModelFilterSet):
+    class Meta:
+        model = SystemKind
+        fields = ('id', 'name', 'slug', 'description')
+
+
+class ProtocolFilterSet(OrganizationalModelFilterSet):
+    class Meta:
+        model = Protocol
+        fields = ('id', 'name', 'slug', 'description')
 
 
 class OTSystemFilterSet(TenancyFilterSet, PrimaryModelFilterSet):
-    kind = django_filters.MultipleChoiceFilter(choices=SystemKindChoices)
+    kind_id = django_filters.ModelMultipleChoiceFilter(queryset=SystemKind.objects.all(), label=_('Kind (ID)'))
+    kind = django_filters.ModelMultipleChoiceFilter(
+        field_name='kind__slug', queryset=SystemKind.objects.all(), to_field_name='slug', label=_('Kind (slug)'),
+    )
     status = django_filters.MultipleChoiceFilter(choices=SystemStatusChoices)
     criticality = django_filters.MultipleChoiceFilter(choices=CriticalityChoices)
     knowledge = django_filters.MultipleChoiceFilter(choices=KnowledgeChoices)
@@ -117,7 +130,12 @@ class ConduitFilterSet(PrimaryModelFilterSet):
 
 
 class DataFlowFilterSet(PrimaryModelFilterSet):
-    protocol = django_filters.MultipleChoiceFilter(choices=ProtocolChoices)
+    protocol_id = django_filters.ModelMultipleChoiceFilter(
+        queryset=Protocol.objects.all(), label=_('Protocol (ID)'),
+    )
+    protocol = django_filters.ModelMultipleChoiceFilter(
+        field_name='protocol__slug', queryset=Protocol.objects.all(), to_field_name='slug', label=_('Protocol (slug)'),
+    )
     purpose = django_filters.MultipleChoiceFilter(choices=PurposeChoices)
     direction = django_filters.MultipleChoiceFilter(choices=DirectionChoices)
     status = django_filters.MultipleChoiceFilter(choices=FlowStatusChoices)

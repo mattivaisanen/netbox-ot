@@ -26,6 +26,8 @@ New:
   pages; an **OT systems** tab on locations.
 - With netbox-reviews installed: accept a finding as an exception, and see
   review status on systems and remote access flows.
+- System kinds and protocols are lists edited in the web UI under
+  **OT → Setup**, starting with a common set.
 - REST API for all objects, and `netbox_ot.public` for other plugins
   (API version 1).
 - `prepare_ot_uninstall` command for removing the plugin cleanly.

@@ -1,13 +1,25 @@
 from netbox.api.viewsets import NetBoxModelViewSet
 
 from .. import filtersets
-from ..models import Conduit, DataFlow, OTSystem, Zone
+from ..models import Conduit, DataFlow, OTSystem, Protocol, SystemKind, Zone
 from . import serializers
+
+
+class SystemKindViewSet(NetBoxModelViewSet):
+    queryset = SystemKind.objects.prefetch_related('tags')
+    serializer_class = serializers.SystemKindSerializer
+    filterset_class = filtersets.SystemKindFilterSet
+
+
+class ProtocolViewSet(NetBoxModelViewSet):
+    queryset = Protocol.objects.prefetch_related('tags')
+    serializer_class = serializers.ProtocolSerializer
+    filterset_class = filtersets.ProtocolFilterSet
 
 
 class OTSystemViewSet(NetBoxModelViewSet):
     queryset = OTSystem.objects.select_related(
-        'site', 'location', 'vendor', 'internal_network', 'gateway', 'tenant',
+        'kind', 'site', 'location', 'vendor', 'internal_network', 'gateway', 'tenant',
     ).prefetch_related('devices', 'virtual_machines', 'tags')
     serializer_class = serializers.OTSystemSerializer
     filterset_class = filtersets.OTSystemFilterSet
@@ -26,7 +38,7 @@ class ConduitViewSet(NetBoxModelViewSet):
 
 
 class DataFlowViewSet(NetBoxModelViewSet):
-    queryset = DataFlow.objects.select_related('conduit', 'target_address').prefetch_related(
+    queryset = DataFlow.objects.select_related('protocol', 'conduit', 'target_address').prefetch_related(
         'source', 'target', 'tags',
     )
     serializer_class = serializers.DataFlowSerializer

@@ -9,24 +9,6 @@ from django.utils.translation import gettext_lazy as _
 from utilities.choices import ChoiceSet
 
 
-class SystemKindChoices(ChoiceSet):
-    key = 'OTSystem.kind'
-
-    PRODUCTION_MACHINE = 'production_machine'
-    MATERIAL_HANDLING = 'material_handling'
-    CONTROL_SYSTEM = 'control_system'
-    SERVER = 'server'
-    OTHER = 'other'
-
-    CHOICES = [
-        (PRODUCTION_MACHINE, _('Production machine')),
-        (MATERIAL_HANDLING, _('Material handling')),
-        (CONTROL_SYSTEM, _('Control system')),
-        (SERVER, _('Server or application')),
-        (OTHER, _('Other')),
-    ]
-
-
 class SystemStatusChoices(ChoiceSet):
     key = 'OTSystem.status'
 
@@ -100,28 +82,6 @@ class ZoneLevelChoices(ChoiceSet):
         ('2', _('Level 2')),
         ('1', _('Level 1')),
         ('0', _('Level 0')),
-    ]
-
-
-class ProtocolChoices(ChoiceSet):
-    key = 'DataFlow.protocol'
-
-    CHOICES = [
-        ('opc_ua', 'OPC UA'),
-        ('modbus_tcp', 'Modbus TCP'),
-        ('s7', 'S7'),
-        ('ethernet_ip', 'EtherNet/IP'),
-        ('mqtt', 'MQTT'),
-        ('smb', 'SMB'),
-        ('ftp', 'FTP'),
-        ('https', 'HTTPS'),
-        ('rdp', 'RDP'),
-        ('vnc', 'VNC'),
-        ('ssh', 'SSH'),
-        ('ntp', 'NTP'),
-        ('ipsec', 'IPsec'),
-        ('openvpn', 'OpenVPN'),
-        ('other', _('Other')),
     ]
 
 

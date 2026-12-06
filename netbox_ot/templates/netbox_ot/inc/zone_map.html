@@ -15,7 +15,7 @@ in each zone. Context: zone_map (topology.zone_map()).
           {% for system in band.systems %}
             <a class="border rounded px-2 py-1 bg-body text-reset" href="{{ system.get_absolute_url }}">
               <span class="fw-bold small">{{ system }}</span>
-              <span class="small text-secondary">{{ system.get_kind_display }}</span>
+              <span class="small text-secondary">{{ system.kind|default:'' }}</span>
             </a>
           {% empty %}
             <span class="small text-secondary">{% trans "No OT systems" %}</span>

@@ -26,7 +26,7 @@
           </td>
         </tr>
         <tr><th scope="row">{% trans "Target address" %}</th><td>{{ object.target_address|linkify|placeholder }}</td></tr>
-        <tr><th scope="row">{% trans "Protocol" %}</th><td>{{ object.get_protocol_display }}{% if object.ports %} {{ object.ports_display }}{% endif %}</td></tr>
+        <tr><th scope="row">{% trans "Protocol" %}</th><td>{{ object.protocol|linkify }}{% if object.ports %} {{ object.ports_display }}{% endif %}</td></tr>
         <tr><th scope="row">{% trans "Data moves" %}</th><td>{{ object.get_direction_display }}</td></tr>
         <tr><th scope="row">{% trans "Purpose" %}</th><td>{{ object.get_purpose_display }}</td></tr>
         <tr><th scope="row">{% trans "Needed for production" %}</th><td>{% checkmark object.needed_for_production %}</td></tr>

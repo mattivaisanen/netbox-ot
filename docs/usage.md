@@ -4,6 +4,9 @@ Everything is under **OT** in the navigation bar.
 
 ## Start with the systems
 
+The kinds of system and the protocols are lists you can change under
+**OT → Setup** (System Kinds, Protocols).
+
 Add one **OT system** per production system, as people on the floor name
 it: a machining centre, an automated storage system, an FMS, an MES
 server. Only the name and site are needed. A system known by name only is

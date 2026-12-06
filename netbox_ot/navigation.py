@@ -35,6 +35,10 @@ menu = PluginMenu(
             _item('dataflow', _('Data Flows')),
             _report('topology', _('Topology'), 'netbox_ot.view_zone'),
         )),
+        (_('Setup'), (
+            _item('systemkind', _('System Kinds')),
+            _item('protocol', _('Protocols')),
+        )),
         (_('Reports'), (
             _report('report_crossings', _('Zone Crossings'), 'netbox_ot.view_dataflow'),
             _report('report_gaps', _('Documentation Gaps'), 'netbox_ot.view_otsystem'),

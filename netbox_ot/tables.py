@@ -1,10 +1,10 @@
 import django_tables2 as tables
 from django.utils.translation import gettext_lazy as _
 
-from netbox.tables import PrimaryModelTable, columns
+from netbox.tables import OrganizationalModelTable, PrimaryModelTable, columns
 from tenancy.tables import TenancyColumnsMixin
 
-from .models import Conduit, DataFlow, OTSystem, Zone
+from .models import Conduit, DataFlow, OTSystem, Protocol, SystemKind, Zone
 
 # Each table shows four or five columns by default; the rest can be added
 # with "Configure table".
@@ -14,9 +14,33 @@ SOURCE = '{% if record.source %}{{ record.source|linkify }}{% else %}{{ record.s
 TARGET = '{% if record.target %}{{ record.target|linkify }}{% else %}{{ record.target_external }}{% endif %}'
 
 
+class SystemKindTable(OrganizationalModelTable):
+    name = tables.Column(linkify=True, verbose_name=_('Name'))
+    system_count = columns.LinkedCountColumn(
+        viewname='plugins:netbox_ot:otsystem_list', url_params={'kind_id': 'pk'}, verbose_name=_('OT systems'),
+    )
+
+    class Meta(OrganizationalModelTable.Meta):
+        model = SystemKind
+        fields = ('pk', 'id', 'name', 'slug', 'description', 'system_count', 'created', 'last_updated')
+        default_columns = ('pk', 'name', 'description', 'system_count')
+
+
+class ProtocolTable(OrganizationalModelTable):
+    name = tables.Column(linkify=True, verbose_name=_('Name'))
+    flow_count = columns.LinkedCountColumn(
+        viewname='plugins:netbox_ot:dataflow_list', url_params={'protocol_id': 'pk'}, verbose_name=_('Data flows'),
+    )
+
+    class Meta(OrganizationalModelTable.Meta):
+        model = Protocol
+        fields = ('pk', 'id', 'name', 'slug', 'description', 'flow_count', 'created', 'last_updated')
+        default_columns = ('pk', 'name', 'description', 'flow_count')
+
+
 class OTSystemTable(TenancyColumnsMixin, PrimaryModelTable):
     name = tables.Column(linkify=True, verbose_name=_('Name'))
-    kind = columns.ChoiceFieldColumn(verbose_name=_('Kind'))
+    kind = tables.Column(linkify=True, verbose_name=_('Kind'))
     site = tables.Column(linkify=True, verbose_name=_('Site'))
     location = tables.Column(linkify=True, verbose_name=_('Location'))
     status = columns.ChoiceFieldColumn(verbose_name=_('Status'))
@@ -80,7 +104,7 @@ class DataFlowTable(PrimaryModelTable):
     source = tables.TemplateColumn(template_code=SOURCE, orderable=False, verbose_name=_('Source'))
     target = tables.TemplateColumn(template_code=TARGET, orderable=False, verbose_name=_('Target'))
     target_address = tables.Column(linkify=True, verbose_name=_('Target address'))
-    protocol = columns.ChoiceFieldColumn(verbose_name=_('Protocol'))
+    protocol = tables.Column(linkify=True, verbose_name=_('Protocol'))
     ports = tables.Column(accessor='ports_display', orderable=False, verbose_name=_('Ports'))
     direction = columns.ChoiceFieldColumn(verbose_name=_('Data moves'))
     purpose = columns.ChoiceFieldColumn(verbose_name=_('Purpose'))

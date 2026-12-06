@@ -1,6 +1,8 @@
 """
 The plugin's models.
 
+- SystemKind, Protocol: lists each NetBox keeps for itself and edits in the
+  web UI, like device roles.
 - OTSystem: one production system as people on the floor name it, with its
   member devices and virtual machines.
 - Zone: networks (prefixes) that share a security level.
@@ -21,7 +23,7 @@ from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.utils.translation import gettext_lazy as _
 
-from netbox.models import PrimaryModel
+from netbox.models import OrganizationalModel, PrimaryModel
 from netbox.models.features import ContactsMixin
 
 from .choices import (
@@ -31,9 +33,7 @@ from .choices import (
     DirectionChoices,
     FlowStatusChoices,
     KnowledgeChoices,
-    ProtocolChoices,
     PurposeChoices,
-    SystemKindChoices,
     SystemStatusChoices,
     VendorSupportChoices,
     ZoneLevelChoices,
@@ -62,15 +62,33 @@ def _netbox_fk(to, on_delete, **kwargs):
     return models.ForeignKey(to=to, on_delete=on_delete, db_constraint=False, **kwargs)
 
 
+class SystemKind(OrganizationalModel):
+    """What an OT system is: production machine, material handling, ..."""
+
+    class Meta:
+        ordering = ('name',)
+        verbose_name = _('system kind')
+        verbose_name_plural = _('system kinds')
+
+
+class Protocol(OrganizationalModel):
+    """A protocol a data flow speaks: OPC UA, Modbus TCP, SMB, ..."""
+
+    class Meta:
+        ordering = ('name',)
+        verbose_name = _('protocol')
+        verbose_name_plural = _('protocols')
+
+
 class OTSystem(ContactsMixin, PrimaryModel):
     """
     A machining centre, an automated storage system, an FMS: one record. It
     may have many devices, one, or none at all.
     """
     name = models.CharField(verbose_name=_('name'), max_length=100, help_text=_('The name operators use.'))
-    kind = models.CharField(
-        verbose_name=_('kind'), max_length=30, choices=SystemKindChoices,
-        default=SystemKindChoices.PRODUCTION_MACHINE,
+    kind = models.ForeignKey(
+        to=SystemKind, on_delete=models.PROTECT, related_name='systems', blank=True, null=True,
+        verbose_name=_('kind'),
     )
     site = _netbox_fk('dcim.Site', models.PROTECT, related_name='ot_systems', verbose_name=_('site'))
     location = _netbox_fk(
@@ -315,7 +333,9 @@ class DataFlow(ContactsMixin, PrimaryModel):
         'ipam.IPAddress', models.SET_NULL, related_name='ot_flows', blank=True, null=True,
         verbose_name=_('target address'), help_text=_('The address actually dialled, such as a NAT outside address.'),
     )
-    protocol = models.CharField(verbose_name=_('protocol'), max_length=30, choices=ProtocolChoices)
+    protocol = models.ForeignKey(
+        to=Protocol, on_delete=models.PROTECT, related_name='data_flows', verbose_name=_('protocol'),
+    )
     ports = ArrayField(
         base_field=models.PositiveIntegerField(validators=(MinValueValidator(1), MaxValueValidator(65535))),
         blank=True, default=list, verbose_name=_('ports'),
@@ -362,7 +382,7 @@ class DataFlow(ContactsMixin, PrimaryModel):
         )
 
     def __str__(self):
-        return f'{self.source_label} › {self.target_label} ({self.get_protocol_display()})'
+        return f'{self.source_label} › {self.target_label} ({self.protocol})'
 
     def clean(self):
         super().clean()

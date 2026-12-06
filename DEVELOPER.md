@@ -26,7 +26,7 @@ How the plugin is put together, and why.
 
 | Module | Responsibility |
 |---|---|
-| `models.py` | `OTSystem`, `Zone`, `Conduit`, `DataFlow` and their through tables (`SystemDevice`, `SystemVirtualMachine`, `ZonePrefix`, `ConduitDevice`). |
+| `models.py` | `SystemKind` and `Protocol` (lists edited in the UI), `OTSystem`, `Zone`, `Conduit`, `DataFlow` and their through tables (`SystemDevice`, `SystemVirtualMachine`, `ZonePrefix`, `ConduitDevice`). |
 | `zones.py` | `ZoneResolver`: which zones an address, device, VM, system or prefix is in. Loads all zoned prefixes once and addresses in bulk. |
 | `findings.py` | The finding keys and how each is found. `check_flows()` is the one pass over data flows. |
 | `integrations.py` | Optional netbox-reviews support: register findings, read exceptions and review status. |

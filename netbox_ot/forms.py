@@ -4,7 +4,16 @@ from django.utils.translation import gettext_lazy as _
 
 from dcim.models import Device, Location, Manufacturer, Site
 from ipam.models import VRF, IPAddress, Prefix
-from netbox.forms import PrimaryModelBulkEditForm, PrimaryModelFilterSetForm, PrimaryModelForm, PrimaryModelImportForm
+from netbox.forms import (
+    OrganizationalModelBulkEditForm,
+    OrganizationalModelFilterSetForm,
+    OrganizationalModelForm,
+    OrganizationalModelImportForm,
+    PrimaryModelBulkEditForm,
+    PrimaryModelFilterSetForm,
+    PrimaryModelForm,
+    PrimaryModelImportForm,
+)
 from tenancy.forms import TenancyFilterForm, TenancyForm
 from utilities.forms import BOOLEAN_WITH_BLANK_CHOICES, add_blank_choice
 from utilities.forms.fields import (
@@ -17,6 +26,7 @@ from utilities.forms.fields import (
     DynamicModelMultipleChoiceField,
     GenericObjectChoiceField,
     NumericArrayField,
+    SlugField,
     TagFilterField,
 )
 from utilities.forms.mixins import GenericObjectFormMixin
@@ -31,14 +41,12 @@ from .choices import (
     DirectionChoices,
     FlowStatusChoices,
     KnowledgeChoices,
-    ProtocolChoices,
     PurposeChoices,
-    SystemKindChoices,
     SystemStatusChoices,
     VendorSupportChoices,
     ZoneLevelChoices,
 )
-from .models import Conduit, DataFlow, OTSystem, Zone, flow_end_q
+from .models import Conduit, DataFlow, OTSystem, Protocol, SystemKind, Zone, flow_end_q
 
 MARKDOWN_HELP = _('<a href="https://docs.netbox.dev/en/stable/reference/markdown/" target="_blank">Markdown</a>')
 
@@ -56,10 +64,79 @@ def _in_use_by_other(field, model_ids, through_queryset, system):
 
 
 #
+# System kinds and protocols: lists edited in the web UI
+#
+
+class SystemKindForm(OrganizationalModelForm):
+    slug = SlugField()
+    comments = CommentField()
+
+    fieldsets = (FieldSet('name', 'slug', 'description', 'tags', name=_('System kind')),)
+
+    class Meta:
+        model = SystemKind
+        fields = ('name', 'slug', 'description', 'owner', 'comments', 'tags')
+
+
+class SystemKindBulkEditForm(OrganizationalModelBulkEditForm):
+    description = forms.CharField(label=_('Description'), max_length=200, required=False)
+
+    model = SystemKind
+    fieldsets = (FieldSet('description'),)
+    nullable_fields = ('description',)
+
+
+class SystemKindImportForm(OrganizationalModelImportForm):
+    slug = SlugField()
+
+    class Meta:
+        model = SystemKind
+        fields = ('name', 'slug', 'description', 'owner', 'comments', 'tags')
+
+
+class SystemKindFilterForm(OrganizationalModelFilterSetForm):
+    model = SystemKind
+    tag = TagFilterField(model)
+
+
+class ProtocolForm(OrganizationalModelForm):
+    slug = SlugField()
+    comments = CommentField()
+
+    fieldsets = (FieldSet('name', 'slug', 'description', 'tags', name=_('Protocol')),)
+
+    class Meta:
+        model = Protocol
+        fields = ('name', 'slug', 'description', 'owner', 'comments', 'tags')
+
+
+class ProtocolBulkEditForm(OrganizationalModelBulkEditForm):
+    description = forms.CharField(label=_('Description'), max_length=200, required=False)
+
+    model = Protocol
+    fieldsets = (FieldSet('description'),)
+    nullable_fields = ('description',)
+
+
+class ProtocolImportForm(OrganizationalModelImportForm):
+    slug = SlugField()
+
+    class Meta:
+        model = Protocol
+        fields = ('name', 'slug', 'description', 'owner', 'comments', 'tags')
+
+
+class ProtocolFilterForm(OrganizationalModelFilterSetForm):
+    model = Protocol
+    tag = TagFilterField(model)
+
+
+#
 # OT systems
 #
 
 class OTSystemForm(TenancyForm, PrimaryModelForm):
+    kind = DynamicModelChoiceField(label=_('Kind'), queryset=SystemKind.objects.all(), required=False)
     site = DynamicModelChoiceField(label=_('Site'), queryset=Site.objects.all(), selector=True)
     location = DynamicModelChoiceField(
         label=_('Location'), queryset=Location.objects.all(), required=False, query_params={'site_id': '$site'},
@@ -126,7 +203,7 @@ class OTSystemForm(TenancyForm, PrimaryModelForm):
 
 
 class OTSystemBulkEditForm(PrimaryModelBulkEditForm):
-    kind = forms.ChoiceField(label=_('Kind'), choices=add_blank_choice(SystemKindChoices), required=False)
+    kind = DynamicModelChoiceField(label=_('Kind'), queryset=SystemKind.objects.all(), required=False)
     status = forms.ChoiceField(label=_('Status'), choices=add_blank_choice(SystemStatusChoices), required=False)
     criticality = forms.ChoiceField(
         label=_('Criticality'), choices=add_blank_choice(CriticalityChoices), required=False,
@@ -148,11 +225,13 @@ class OTSystemBulkEditForm(PrimaryModelBulkEditForm):
         FieldSet('site', 'location', name=_('Location')),
         FieldSet('vendor', 'vendor_support', name=_('Vendor')),
     )
-    nullable_fields = ('location', 'vendor', 'description', 'comments')
+    nullable_fields = ('kind', 'location', 'vendor', 'description', 'comments')
 
 
 class OTSystemImportForm(PrimaryModelImportForm):
-    kind = CSVChoiceField(label=_('Kind'), choices=SystemKindChoices, required=False)
+    kind = CSVModelChoiceField(
+        label=_('Kind'), queryset=SystemKind.objects.all(), to_field_name='name', required=False,
+    )
     status = CSVChoiceField(label=_('Status'), choices=SystemStatusChoices, required=False)
     criticality = CSVChoiceField(label=_('Criticality'), choices=CriticalityChoices, required=False)
     knowledge = CSVChoiceField(label=_('Knowledge'), choices=KnowledgeChoices, required=False)
@@ -186,12 +265,12 @@ class OTSystemFilterForm(TenancyFilterForm, PrimaryModelFilterSetForm):
     model = OTSystem
     fieldsets = (
         FieldSet('q', 'filter_id', 'tag'),
-        FieldSet('kind', 'status', 'criticality', 'knowledge', name=_('OT system')),
+        FieldSet('kind_id', 'status', 'criticality', 'knowledge', name=_('OT system')),
         FieldSet('site_id', 'location_id', name=_('Location')),
         FieldSet('vendor_id', 'vendor_support', name=_('Vendor')),
         FieldSet('tenant_group_id', 'tenant_id', name=_('Tenancy')),
     )
-    kind = forms.MultipleChoiceField(label=_('Kind'), choices=SystemKindChoices, required=False)
+    kind_id = DynamicModelMultipleChoiceField(label=_('Kind'), queryset=SystemKind.objects.all(), required=False)
     status = forms.MultipleChoiceField(label=_('Status'), choices=SystemStatusChoices, required=False)
     criticality = forms.MultipleChoiceField(label=_('Criticality'), choices=CriticalityChoices, required=False)
     knowledge = forms.MultipleChoiceField(label=_('Knowledge'), choices=KnowledgeChoices, required=False)
@@ -348,6 +427,7 @@ class ConduitFilterForm(PrimaryModelFilterSetForm):
 #
 
 class DataFlowForm(GenericObjectFormMixin, PrimaryModelForm):
+    protocol = DynamicModelChoiceField(label=_('Protocol'), queryset=Protocol.objects.all())
     source = GenericObjectChoiceField(
         label=_('Source'), content_type_queryset=flow_end_types(), selector=True, hx_target_id='source',
         required=False, help_text=_('The side that opens the connection.'),
@@ -392,7 +472,7 @@ class DataFlowForm(GenericObjectFormMixin, PrimaryModelForm):
 
 
 class DataFlowBulkEditForm(PrimaryModelBulkEditForm):
-    protocol = forms.ChoiceField(label=_('Protocol'), choices=add_blank_choice(ProtocolChoices), required=False)
+    protocol = DynamicModelChoiceField(label=_('Protocol'), queryset=Protocol.objects.all(), required=False)
     direction = forms.ChoiceField(label=_('Data moves'), choices=add_blank_choice(DirectionChoices), required=False)
     purpose = forms.ChoiceField(label=_('Purpose'), choices=add_blank_choice(PurposeChoices), required=False)
     needed_for_production = forms.NullBooleanField(
@@ -423,7 +503,7 @@ class DataFlowImportForm(PrimaryModelImportForm):
         help_text=_('Such as netbox_ot.otsystem or dcim.device. Empty for an end outside the plant (source_external)'),
     )
     target_type = CSVContentTypeField(label=_('Target type'), queryset=flow_end_types(), required=False)
-    protocol = CSVChoiceField(label=_('Protocol'), choices=ProtocolChoices)
+    protocol = CSVModelChoiceField(label=_('Protocol'), queryset=Protocol.objects.all(), to_field_name='name')
     direction = CSVChoiceField(label=_('Data moves'), choices=DirectionChoices, required=False)
     purpose = CSVChoiceField(label=_('Purpose'), choices=PurposeChoices)
     status = CSVChoiceField(label=_('Status'), choices=FlowStatusChoices, required=False)
@@ -455,14 +535,16 @@ class DataFlowFilterForm(PrimaryModelFilterSetForm):
     model = DataFlow
     fieldsets = (
         FieldSet('q', 'filter_id', 'tag'),
-        FieldSet('system_id', 'protocol', 'purpose', 'needed_for_production', 'outside', name=_('Conversation')),
+        FieldSet('system_id', 'protocol_id', 'purpose', 'needed_for_production', 'outside', name=_('Conversation')),
         FieldSet('access_method', 'access_enabled', name=_('Remote access')),
         FieldSet('conduit_id', 'status', name=_('Details')),
     )
     system_id = DynamicModelMultipleChoiceField(
         label=_('OT system'), queryset=OTSystem.objects.all(), required=False,
     )
-    protocol = forms.MultipleChoiceField(label=_('Protocol'), choices=ProtocolChoices, required=False)
+    protocol_id = DynamicModelMultipleChoiceField(
+        label=_('Protocol'), queryset=Protocol.objects.all(), required=False,
+    )
     purpose = forms.MultipleChoiceField(label=_('Purpose'), choices=PurposeChoices, required=False)
     needed_for_production = forms.NullBooleanField(
         label=_('Needed for production'), required=False, widget=forms.Select(choices=BOOLEAN_WITH_BLANK_CHOICES),
