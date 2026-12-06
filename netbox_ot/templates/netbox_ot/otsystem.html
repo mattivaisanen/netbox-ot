@@ -25,17 +25,6 @@
 {% endblock %}
 
 {% block content %}
-{# Known by name only: how to run it is the one thing that matters, so it comes first. #}
-{% if object.knowledge == 'name_only' and object.operating_notes %}
-  <div class="row mb-3">
-    <div class="col col-12">
-      <div class="card">
-        <h2 class="card-header">{% trans "Operating notes" %}</h2>
-        <div class="card-body">{{ object.operating_notes|markdown }}</div>
-      </div>
-    </div>
-  </div>
-{% endif %}
 <div class="row mb-3">
   <div class="col col-12 col-xl-6">
     <div class="card">
@@ -45,7 +34,6 @@
         <tr><th scope="row">{% trans "Location" %}</th><td>{{ object.site|linkify }}{% if object.location %} / {{ object.location|linkify }}{% endif %}</td></tr>
         <tr><th scope="row">{% trans "Status" %}</th><td>{% badge object.get_status_display bg_color=object.get_status_color %}</td></tr>
         <tr><th scope="row">{% trans "Criticality" %}</th><td>{% badge object.get_criticality_display bg_color=object.get_criticality_color %}</td></tr>
-        <tr><th scope="row">{% trans "Knowledge" %}</th><td>{% badge object.get_knowledge_display bg_color=object.get_knowledge_color %}</td></tr>
         <tr><th scope="row">{% trans "Vendor" %}</th><td>{{ object.vendor|linkify|placeholder }}</td></tr>
         <tr><th scope="row">{% trans "Vendor support" %}</th><td>{% badge object.get_vendor_support_display bg_color=object.get_vendor_support_color %}</td></tr>
         <tr><th scope="row">{% trans "Internal network" %}</th><td>{{ object.internal_network|linkify|placeholder }}</td></tr>
@@ -58,14 +46,12 @@
         <tr><th scope="row">{% trans "Description" %}</th><td>{{ object.description|placeholder }}</td></tr>
       </table>
     </div>
-    {% if object.knowledge != 'name_only' or not object.operating_notes %}
-      <div class="card">
-        <h2 class="card-header">{% trans "Operating notes" %}</h2>
-        <div class="card-body">
-          {% if object.operating_notes %}{{ object.operating_notes|markdown }}{% else %}<span class="text-muted">{% trans "None" %}</span>{% endif %}
-        </div>
+    <div class="card">
+      <h2 class="card-header">{% trans "Operating notes" %}</h2>
+      <div class="card-body">
+        {% if object.operating_notes %}{{ object.operating_notes|markdown }}{% else %}<span class="text-muted">{% trans "None" %}</span>{% endif %}
       </div>
-    {% endif %}
+    </div>
     <div class="card">
       <h2 class="card-header">{% trans "Recovery notes" %}</h2>
       <div class="card-body">
@@ -77,6 +63,7 @@
     {% plugin_left_page object %}
   </div>
   <div class="col col-12 col-xl-6">
+    {% include 'netbox_ot/inc/documented.html' %}
     {% include 'netbox_ot/inc/contacts.html' %}
     <div class="card">
       <h2 class="card-header">{% trans "Summary" %}</h2>

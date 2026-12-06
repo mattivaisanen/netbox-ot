@@ -11,8 +11,8 @@ another subnet moves it to another zone without anyone touching the plugin.
 - an OT system: the zones of all its members;
 - a prefix: the zone of the most specific zoned prefix containing it;
 - a zone: itself;
-- an end outside the plant, given by name only: the zones marked "outside
-  the plant".
+- an end outside the plant, given by name only: the zones at the Outside
+  level.
 
 It also holds the conduits between zones, loaded once, for working out the
 paths of data flows (paths.py).
@@ -31,6 +31,7 @@ from ipam.models import IPAddress, Prefix
 from virtualization.models import VirtualMachine
 
 from . import paths
+from .choices import ZoneLevelChoices
 from .models import Conduit, OTSystem, Zone, ZonePrefix
 
 
@@ -212,7 +213,7 @@ class ZoneResolver:
 
     def outside_zones(self):
         if self._outside is None:
-            self._outside = frozenset(Zone.objects.filter(outside=True))
+            self._outside = frozenset(Zone.objects.filter(level=ZoneLevelChoices.OUTSIDE))
         return self._outside
 
 

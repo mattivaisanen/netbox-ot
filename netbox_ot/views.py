@@ -17,8 +17,8 @@ from netbox.views import generic
 from utilities.views import ConditionalLoginRequiredMixin, ViewTab, register_model_view
 from virtualization.models import VirtualMachine
 
-from . import filtersets, findings, forms, public, tables, topology
-from .choices import PurposeChoices
+from . import documentation, filtersets, findings, forms, public, tables, topology
+from .choices import FlowStatusChoices, PurposeChoices, ZoneLevelChoices
 from .filtersets import flows_at_systems_q
 from .models import Conduit, DataFlow, OTSystem, Protocol, SystemKind, Zone, ZonePrefix, with_flow_count
 from .paths import skips_level
@@ -162,16 +162,22 @@ class OTSystemView(generic.ObjectView):
 
     def get_extra_context(self, request, instance):
         resolver = ZoneResolver()
-        flows = DataFlow.objects.filter(flows_at_systems_q([instance]))
-        flow_findings = [
-            (flow, key, detail) for flow, key, detail in findings.check_flows(flows.exclude(status='retired'), resolver)
-        ]
+        all_flows = DataFlow.objects.filter(flows_at_systems_q([instance]))
+        flows = list(all_flows.exclude(status=FlowStatusChoices.RETIRED).select_related(
+            'target_address',
+        ).prefetch_related('source', 'target', 'via'))
+        resolver.prime_flows(flows)
+        routes = {flow: resolver.route(flow) for flow in flows}
+        zones = sorted(resolver.system_zones(instance.pk), key=lambda zone: (zone.level_rank, zone.name))
+        remote_accesses = list(remote_access_flows([instance]).prefetch_related('source', 'target'))
+        members = [*instance.devices.all(), *instance.virtual_machines.all()]
         return {
             'contacts': _contacts_by_role(instance),
-            'zones': sorted(resolver.system_zones(instance.pk), key=lambda zone: (zone.level_rank, zone.name)),
-            'member_count': instance.devices.count() + instance.virtual_machines.count(),
-            'flow_count': flows.count(),
-            'remote_accesses': remote_access_flows([instance]).prefetch_related('source', 'target'),
+            'zones': zones,
+            'member_count': len(members),
+            'flow_count': all_flows.count(),
+            'remote_accesses': remote_accesses,
+            'checklist': documentation.checklist(instance, members, zones, flows, routes.values(), remote_accesses),
             # What this system needs: targets of its production flows.
             'dependencies': [
                 flow.target for flow in DataFlow.objects.filter(
@@ -179,7 +185,11 @@ class OTSystemView(generic.ObjectView):
                 ).prefetch_related('target')
             ],
             'findings': findings.as_rows(
-                [(instance, key, '') for key in findings.system_findings(instance)] + flow_findings
+                [(instance, key, '') for key in findings.system_findings(instance)]
+                + [
+                    (flow, key, detail)
+                    for flow, route in routes.items() for key, detail in findings.flow_findings(route)
+                ]
             ),
         }
 
@@ -416,6 +426,35 @@ class ZoneView(generic.ObjectView):
         system_table = tables.OTSystemTable(in_zone, exclude=('pk',), orderable=False)
         prefixes = instance.prefixes.restrict(request.user, 'view').select_related('vrf')
         return {'conduit_table': conduit_table, 'system_table': system_table, 'prefixes': prefixes}
+
+
+class StarterZonesView(ConditionalLoginRequiredMixin, View):
+    """
+    Create starter zones: a common Purdue set for a plant with no zones yet.
+    Each is an ordinary zone to rename or delete; zones whose name is taken
+    are skipped.
+    """
+    ZONES = (
+        (gettext_lazy('Internet'), ZoneLevelChoices.OUTSIDE),
+        (gettext_lazy('Enterprise'), '4'),
+        (gettext_lazy('Industrial DMZ'), ZoneLevelChoices.DMZ),
+        (gettext_lazy('Site operations'), '3'),
+        (gettext_lazy('Area control'), '2'),
+    )
+
+    def post(self, request):
+        if not request.user.has_perm('netbox_ot.add_zone'):
+            return HttpResponseForbidden()
+        created = 0
+        with transaction.atomic():
+            for name, level in self.ZONES:
+                if not Zone.objects.filter(name=str(name)).exists():
+                    zone = Zone(name=str(name), level=level)
+                    zone.full_clean()
+                    zone.save()
+                    created += 1
+        messages.success(request, _('Created {count} zones. Rename or delete them as you like.').format(count=created))
+        return redirect('plugins:netbox_ot:zone_list')
 
 
 @register_model_view(Zone, 'add', detail=False)

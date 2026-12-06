@@ -3,8 +3,6 @@ The OT menu's reports. Each is a read-only page built from the current data;
 most can also be downloaded as CSV (?export=csv).
 
 - Zone crossings: flows between zones with no conduit, or the wrong one.
-- Documentation gaps: systems known by name only or partly, without an
-  owner, or out of vendor support.
 - Remote access: every way in, how it is switched on, who uses it.
 - Conduits: every conduit, its zones, firewall and flows.
 - Findings: every open finding by key.
@@ -17,7 +15,6 @@ import zipfile
 from collections import defaultdict
 
 from django.contrib.contenttypes.models import ContentType
-from django.db.models import Q
 from django.http import HttpResponse, HttpResponseForbidden
 from django.shortcuts import render
 from django.urls import reverse
@@ -31,7 +28,7 @@ from tenancy.models import ContactAssignment
 from utilities.views import ConditionalLoginRequiredMixin
 
 from . import findings, public, settings, topology
-from .choices import FlowStatusChoices, KnowledgeChoices, PurposeChoices, VendorSupportChoices
+from .choices import FlowStatusChoices, PurposeChoices
 from .filtersets import flows_at_systems_q
 from .models import Conduit, DataFlow, OTSystem, Zone, with_flow_count
 from .zones import ZoneResolver, crossing
@@ -115,43 +112,6 @@ class CrossingsReportView(ReportView):
     def csv_rows(self, request, context):
         return 'ot-zone-crossings.csv', ['Flow', 'Finding', 'Zones'], [
             [str(row.object), row.label, row.detail]
-            for row in context['rows']
-        ]
-
-
-#
-# Documentation gaps
-#
-
-class DocumentationGapsView(ReportView):
-    template_name = 'netbox_ot/reports/gaps.html'
-    title = _('Documentation gaps')
-
-    def get_context(self, request):
-        systems = OTSystem.objects.restrict(request.user, 'view').select_related('site', 'location')
-        no_owner = set(findings.systems_without_owner(systems).values_list('pk', flat=True))
-        gaps = systems.filter(
-            Q(knowledge__in=(KnowledgeChoices.NAME_ONLY, KnowledgeChoices.PARTIAL))
-            | Q(vendor_support=VendorSupportChoices.ENDED) | Q(pk__in=no_owner)
-        )
-        rows = []
-        for system in gaps:
-            missing = []
-            if system.knowledge != KnowledgeChoices.DOCUMENTED:
-                missing.append(system.get_knowledge_display())
-            if system.pk in no_owner:
-                missing.append(_('No system owner'))
-            if system.vendor_support == VendorSupportChoices.ENDED:
-                missing.append(_('Vendor support ended'))
-            if not system.device_memberships.exists() and not system.vm_memberships.exists():
-                missing.append(_('No devices'))
-            rows.append({'system': system, 'missing': missing})
-        return {'rows': rows}
-
-    def csv_rows(self, request, context):
-        return 'ot-documentation-gaps.csv', ['System', 'Site', 'Location', 'Knowledge', 'Missing'], [
-            [row['system'].name, row['system'].site, row['system'].location or '',
-             row['system'].get_knowledge_display(), '; '.join(str(item) for item in row['missing'])]
             for row in context['rows']
         ]
 
@@ -397,10 +357,10 @@ class AuditView(ReportView):
                  ', '.join(f'{c} ({", ".join(str(d) for d in c.enforced_by.all())})' for c in band.conduits_below)]
                 for band in context['zone_map']['bands']
             ]),
-            'systems.csv': (['System', 'Kind', 'Location', 'Criticality', 'Knowledge', 'Vendor support', 'Owner'], [
+            'systems.csv': (['System', 'Kind', 'Location', 'Criticality', 'Vendor support', 'Owner'], [
                 [row['system'].name, row['system'].kind or '', row['system'].location or row['system'].site,
-                 row['system'].get_criticality_display(), row['system'].get_knowledge_display(),
-                 row['system'].get_vendor_support_display(), row['owner'] or '']
+                 row['system'].get_criticality_display(), row['system'].get_vendor_support_display(),
+                 row['owner'] or '']
                 for row in context['systems']
             ]),
             'zone_crossings.csv': (['Flow', 'From zones', 'To zones', 'Path', 'Finding'], [

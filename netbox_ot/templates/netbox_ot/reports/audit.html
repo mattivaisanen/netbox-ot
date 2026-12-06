@@ -56,7 +56,7 @@
     <h2 class="card-header">{% trans "OT systems" %}</h2>
     <div class="table-responsive">
       <table class="table table-hover">
-        <thead><tr><th>{% trans "System" %}</th><th>{% trans "Kind" %}</th><th>{% trans "Location" %}</th><th>{% trans "Criticality" %}</th><th>{% trans "Knowledge" %}</th><th>{% trans "Vendor support" %}</th><th>{% trans "Owner" %}</th></tr></thead>
+        <thead><tr><th>{% trans "System" %}</th><th>{% trans "Kind" %}</th><th>{% trans "Location" %}</th><th>{% trans "Criticality" %}</th><th>{% trans "Vendor support" %}</th><th>{% trans "Owner" %}</th></tr></thead>
         <tbody>
           {% for row in systems %}
             <tr>
@@ -64,12 +64,11 @@
               <td>{{ row.system.kind|placeholder }}</td>
               <td>{{ row.system.location|default:row.system.site }}</td>
               <td>{{ row.system.get_criticality_display }}</td>
-              <td>{{ row.system.get_knowledge_display }}</td>
               <td>{{ row.system.get_vendor_support_display }}</td>
               <td>{{ row.owner|linkify|placeholder }}</td>
             </tr>
           {% empty %}
-            <tr><td colspan="7" class="text-muted">{% trans "None" %}</td></tr>
+            <tr><td colspan="6" class="text-muted">{% trans "None" %}</td></tr>
           {% endfor %}
         </tbody>
       </table>

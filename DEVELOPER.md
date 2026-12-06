@@ -27,6 +27,7 @@ How the plugin is put together, and why.
 |---|---|
 | `models.py` | `SystemKind` and `Protocol` (lists edited in the UI), `OTSystem`, `Zone`, `Conduit`, `DataFlow` and their through tables (`SystemDevice`, `SystemVirtualMachine`, `ZonePrefix`, `ConduitDevice`). |
 | `zones.py` | `ZoneResolver`: which zones an address, device, VM, system or prefix is in, and each flow's `Route`. Loads all zoned prefixes and conduits once and addresses in bulk. |
+| `documentation.py` | The "What is documented" checklist on a system page, derived from what is recorded. |
 | `paths.py` | Flow paths: suggest the shortest path through the conduits, check a confirmed path still fits, order conduits picked by hand, the Purdue checks. No database access of its own. |
 | `findings.py` | The finding keys and how each is found. `check_flows()` is the one pass over data flows. |
 | `public.py` | The stable interface for other plugins (docs/integrating.md). |
@@ -113,7 +114,7 @@ Remote access has no model of its own: it is a `DataFlow` whose purpose is
 redirects remote access there, and `DataFlowForm` leaves the remote access
 purpose and fields out. An end outside the plant has no object: its
 `*_type` and `*_id` are empty and `*_external` holds a name. `ZoneResolver`
-puts such an end in the zones marked `outside`. Migration 0003 moved the
+puts such an end in the zones at level `ZoneLevelChoices.OUTSIDE`. Migration 0003 moved the
 earlier remote access records onto data flows.
 
 ## Findings

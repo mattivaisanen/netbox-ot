@@ -19,7 +19,6 @@ from ..choices import (
     CriticalityChoices,
     DirectionChoices,
     FlowStatusChoices,
-    KnowledgeChoices,
     PurposeChoices,
     SystemStatusChoices,
     VendorSupportChoices,
@@ -54,7 +53,6 @@ class OTSystemSerializer(NetBoxModelSerializer):
     location = LocationSerializer(nested=True, required=False, allow_null=True)
     status = ChoiceField(choices=SystemStatusChoices, required=False)
     criticality = ChoiceField(choices=CriticalityChoices, required=False)
-    knowledge = ChoiceField(choices=KnowledgeChoices, required=False)
     vendor = ManufacturerSerializer(nested=True, required=False, allow_null=True)
     vendor_support = ChoiceField(choices=VendorSupportChoices, required=False)
     internal_network = VRFSerializer(nested=True, required=False, allow_null=True)
@@ -72,7 +70,7 @@ class OTSystemSerializer(NetBoxModelSerializer):
         model = OTSystem
         fields = (
             'id', 'url', 'display_url', 'display', 'name', 'kind', 'site', 'location', 'status', 'criticality',
-            'knowledge', 'vendor', 'vendor_support', 'operating_notes', 'recovery_notes', 'internal_network',
+            'vendor', 'vendor_support', 'operating_notes', 'recovery_notes', 'internal_network',
             'gateway', 'devices', 'virtual_machines', 'tenant', 'description', 'owner', 'comments', 'tags',
             'custom_fields', 'created', 'last_updated',
         )
@@ -98,7 +96,7 @@ class ZoneSerializer(NetBoxModelSerializer):
     class Meta:
         model = Zone
         fields = (
-            'id', 'url', 'display_url', 'display', 'name', 'level', 'security_level_target', 'outside', 'prefixes',
+            'id', 'url', 'display_url', 'display', 'name', 'level', 'security_level_target', 'prefixes',
             'description', 'owner', 'comments', 'tags', 'custom_fields', 'created', 'last_updated',
         )
         brief_fields = ('id', 'url', 'display', 'name', 'description')

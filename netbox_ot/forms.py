@@ -42,7 +42,6 @@ from .choices import (
     CriticalityChoices,
     DirectionChoices,
     FlowStatusChoices,
-    KnowledgeChoices,
     PurposeChoices,
     SystemStatusChoices,
     VendorSupportChoices,
@@ -182,7 +181,7 @@ class OTSystemForm(TenancyForm, PrimaryModelForm):
     comments = CommentField()
 
     fieldsets = (
-        FieldSet('name', 'kind', 'status', 'criticality', 'knowledge', 'description', 'tags', name=_('OT system')),
+        FieldSet('name', 'kind', 'status', 'criticality', 'description', 'tags', name=_('OT system')),
         FieldSet('site', 'location', name=_('Location')),
         FieldSet('vendor', 'vendor_support', name=_('Vendor')),
         FieldSet('devices', 'virtual_machines', 'internal_network', 'gateway', name=_('Members and network')),
@@ -193,7 +192,7 @@ class OTSystemForm(TenancyForm, PrimaryModelForm):
     class Meta:
         model = OTSystem
         fields = (
-            'name', 'kind', 'status', 'criticality', 'knowledge', 'site', 'location', 'vendor', 'vendor_support',
+            'name', 'kind', 'status', 'criticality', 'site', 'location', 'vendor', 'vendor_support',
             'internal_network', 'gateway', 'devices', 'virtual_machines', 'operating_notes', 'recovery_notes',
             'tenant_group', 'tenant', 'description', 'owner', 'comments', 'tags',
         )
@@ -222,7 +221,6 @@ class OTSystemBulkEditForm(PrimaryModelBulkEditForm):
     criticality = forms.ChoiceField(
         label=_('Criticality'), choices=add_blank_choice(CriticalityChoices), required=False,
     )
-    knowledge = forms.ChoiceField(label=_('Knowledge'), choices=add_blank_choice(KnowledgeChoices), required=False)
     vendor = DynamicModelChoiceField(label=_('Vendor'), queryset=Manufacturer.objects.all(), required=False)
     vendor_support = forms.ChoiceField(
         label=_('Vendor support'), choices=add_blank_choice(VendorSupportChoices), required=False,
@@ -235,7 +233,7 @@ class OTSystemBulkEditForm(PrimaryModelBulkEditForm):
 
     model = OTSystem
     fieldsets = (
-        FieldSet('kind', 'status', 'criticality', 'knowledge', 'description'),
+        FieldSet('kind', 'status', 'criticality', 'description'),
         FieldSet('site', 'location', name=_('Location')),
         FieldSet('vendor', 'vendor_support', name=_('Vendor')),
     )
@@ -248,7 +246,6 @@ class OTSystemImportForm(PrimaryModelImportForm):
     )
     status = CSVChoiceField(label=_('Status'), choices=SystemStatusChoices, required=False)
     criticality = CSVChoiceField(label=_('Criticality'), choices=CriticalityChoices, required=False)
-    knowledge = CSVChoiceField(label=_('Knowledge'), choices=KnowledgeChoices, required=False)
     vendor_support = CSVChoiceField(label=_('Vendor support'), choices=VendorSupportChoices, required=False)
     site = CSVModelChoiceField(label=_('Site'), queryset=Site.objects.all(), to_field_name='name')
     location = CSVModelChoiceField(
@@ -264,7 +261,7 @@ class OTSystemImportForm(PrimaryModelImportForm):
     class Meta:
         model = OTSystem
         fields = (
-            'name', 'kind', 'status', 'criticality', 'knowledge', 'site', 'location', 'vendor', 'vendor_support',
+            'name', 'kind', 'status', 'criticality', 'site', 'location', 'vendor', 'vendor_support',
             'internal_network', 'operating_notes', 'recovery_notes', 'description', 'owner', 'comments', 'tags',
         )
 
@@ -279,7 +276,7 @@ class OTSystemFilterForm(TenancyFilterForm, PrimaryModelFilterSetForm):
     model = OTSystem
     fieldsets = (
         FieldSet('q', 'filter_id', 'tag'),
-        FieldSet('kind_id', 'status', 'criticality', 'knowledge', name=_('OT system')),
+        FieldSet('kind_id', 'status', 'criticality', name=_('OT system')),
         FieldSet('site_id', 'location_id', name=_('Location')),
         FieldSet('vendor_id', 'vendor_support', name=_('Vendor')),
         FieldSet('tenant_group_id', 'tenant_id', name=_('Tenancy')),
@@ -287,7 +284,6 @@ class OTSystemFilterForm(TenancyFilterForm, PrimaryModelFilterSetForm):
     kind_id = DynamicModelMultipleChoiceField(label=_('Kind'), queryset=SystemKind.objects.all(), required=False)
     status = forms.MultipleChoiceField(label=_('Status'), choices=SystemStatusChoices, required=False)
     criticality = forms.MultipleChoiceField(label=_('Criticality'), choices=CriticalityChoices, required=False)
-    knowledge = forms.MultipleChoiceField(label=_('Knowledge'), choices=KnowledgeChoices, required=False)
     vendor_support = forms.MultipleChoiceField(
         label=_('Vendor support'), choices=VendorSupportChoices, required=False,
     )
@@ -344,15 +340,14 @@ class ZoneForm(PrimaryModelForm):
     comments = CommentField()
 
     fieldsets = (
-        FieldSet('name', 'level', 'security_level_target', 'outside', 'description', 'tags', name=_('Zone')),
+        FieldSet('name', 'level', 'security_level_target', 'description', 'tags', name=_('Zone')),
         FieldSet('prefixes', name=_('Networks')),
     )
 
     class Meta:
         model = Zone
         fields = (
-            'name', 'level', 'security_level_target', 'outside', 'prefixes', 'description', 'owner', 'comments',
-            'tags',
+            'name', 'level', 'security_level_target', 'prefixes', 'description', 'owner', 'comments', 'tags',
         )
 
     def clean(self):
@@ -384,7 +379,7 @@ class ZoneImportForm(PrimaryModelImportForm):
 
     class Meta:
         model = Zone
-        fields = ('name', 'level', 'security_level_target', 'outside', 'description', 'owner', 'comments', 'tags')
+        fields = ('name', 'level', 'security_level_target', 'description', 'owner', 'comments', 'tags')
 
 
 class ZoneFilterForm(PrimaryModelFilterSetForm):

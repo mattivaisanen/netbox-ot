@@ -50,7 +50,6 @@ class OTSystemTable(TenancyColumnsMixin, PrimaryModelTable):
     location = tables.Column(linkify=True, verbose_name=_('Location'))
     status = columns.ChoiceFieldColumn(verbose_name=_('Status'))
     criticality = columns.ChoiceFieldColumn(verbose_name=_('Criticality'))
-    knowledge = columns.ChoiceFieldColumn(verbose_name=_('Knowledge'))
     vendor = tables.Column(linkify=True, verbose_name=_('Vendor'))
     vendor_support = columns.ChoiceFieldColumn(verbose_name=_('Vendor support'))
     internal_network = tables.Column(linkify=True, verbose_name=_('Internal network'))
@@ -61,11 +60,11 @@ class OTSystemTable(TenancyColumnsMixin, PrimaryModelTable):
     class Meta(PrimaryModelTable.Meta):
         model = OTSystem
         fields = (
-            'pk', 'id', 'name', 'kind', 'site', 'location', 'status', 'criticality', 'knowledge', 'vendor',
+            'pk', 'id', 'name', 'kind', 'site', 'location', 'status', 'criticality', 'vendor',
             'vendor_support', 'internal_network', 'gateway', 'device_count', 'tenant', 'tenant_group',
             'description', 'tags', 'created', 'last_updated',
         )
-        default_columns = ('pk', 'name', 'kind', 'location', 'status', 'criticality', 'knowledge')
+        default_columns = ('pk', 'name', 'kind', 'location', 'status', 'criticality')
 
 
 class ZoneTable(PrimaryModelTable):

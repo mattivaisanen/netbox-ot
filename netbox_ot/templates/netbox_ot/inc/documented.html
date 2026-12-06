@@ -1,0 +1,23 @@
+{% load helpers i18n %}
+{% comment %}"What is documented": a checklist that fills itself (documentation.py).{% endcomment %}
+<div class="card">
+  <h2 class="card-header">{% trans "What is documented" %}</h2>
+  <ul class="list-group list-group-flush">
+    {% for item in checklist %}
+      <li class="list-group-item d-flex align-items-center gap-2">
+        {% if item.done %}
+          <i class="mdi mdi-check-circle text-success" aria-hidden="true"></i>
+        {% elif item.required %}
+          <i class="mdi mdi-circle-outline text-danger" aria-hidden="true"></i>
+        {% else %}
+          <i class="mdi mdi-circle-outline text-secondary" aria-hidden="true"></i>
+        {% endif %}
+        <span>{{ item.label }}</span>
+        {% if item.detail %}<span class="text-secondary small">{{ item.detail }}</span>{% endif %}
+        {% if not item.done or not item.required %}
+          <a href="{{ item.url }}" class="btn btn-sm btn-outline-secondary ms-auto">{{ item.action }}</a>
+        {% endif %}
+      </li>
+    {% endfor %}
+  </ul>
+</div>

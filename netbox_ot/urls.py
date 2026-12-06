@@ -13,6 +13,7 @@ urlpatterns = [
     path('protocols/', include(get_model_urls('netbox_ot', 'protocol', detail=False))),
     path('protocols/<int:pk>/', include(get_model_urls('netbox_ot', 'protocol'))),
     path('zones/', include(get_model_urls('netbox_ot', 'zone', detail=False))),
+    path('zones/starter/', views.StarterZonesView.as_view(), name='zone_starter'),
     path('zones/<int:pk>/', include(get_model_urls('netbox_ot', 'zone'))),
     path('conduits/', include(get_model_urls('netbox_ot', 'conduit', detail=False))),
     path('conduits/<int:pk>/', include(get_model_urls('netbox_ot', 'conduit'))),
@@ -29,7 +30,6 @@ urlpatterns = [
 
     path('topology/', reports.TopologyView.as_view(), name='topology'),
     path('reports/zone-crossings/', reports.CrossingsReportView.as_view(), name='report_crossings'),
-    path('reports/documentation-gaps/', reports.DocumentationGapsView.as_view(), name='report_gaps'),
     path('reports/remote-access/', reports.RemoteAccessReportView.as_view(), name='report_remote_access'),
     path('reports/conduits/', reports.ConduitsReportView.as_view(), name='report_conduits'),
     path('reports/findings/', reports.FindingsView.as_view(), name='report_findings'),

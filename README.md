@@ -21,11 +21,15 @@ It answers the questions asked when a machine stops or an auditor calls:
 - **OT systems**: a machine, a storage system, an FMS or a server
   application, as people on the floor name it. Member devices and virtual
   machines, the machine's own network (VRF) and its gateway, kind, status,
-  criticality, how well it is documented, vendor support, operating and
-  recovery notes, and contacts by role (System owner, Technical
+  criticality, vendor support, operating and recovery notes, and contacts
+  by role (System owner, Technical
   responsible, Production responsible, Vendor support).
-- **Zones** made of prefixes. A device's zone follows from its IP
-  addresses, so moving it to another subnet moves it to another zone.
+- **Zones** made of prefixes, each at a Purdue level (Outside for the
+  internet). A device's zone follows from its IP addresses, so moving it to
+  another subnet moves it to another zone. A new plant can start from a
+  set of starter zones.
+- **What is documented**: a checklist on each system that fills itself from
+  what is recorded and links to the form that closes each gap.
 - **Conduits**: one firewall crossing between two neighbouring zones, and
   the firewall that enforces it.
 - **Data flows**: who opens a connection to whom, protocol, ports, purpose,
@@ -43,7 +47,7 @@ It answers the questions asked when a machine stops or an auditor calls:
   one step, so machines that reuse the same addresses stay apart.
 - **Topology**: a tab on every system (its flows grouped by zone around its
   devices) and **OT → Topology** with the plant-wide zone map.
-- **Reports**: zone crossings without conduit, documentation gaps, remote
+- **Reports**: zone crossings without conduit, remote
   access, conduits, findings and a printable audit report per site or zone
   (also as a ZIP of CSV files).
 - On NetBox's own pages, so most documenting starts where you already are:

@@ -35,7 +35,6 @@ from .choices import (
     CriticalityChoices,
     DirectionChoices,
     FlowStatusChoices,
-    KnowledgeChoices,
     PurposeChoices,
     SystemStatusChoices,
     VendorSupportChoices,
@@ -121,10 +120,6 @@ class OTSystem(ContactsMixin, PrimaryModel):
     criticality = models.CharField(
         verbose_name=_('criticality'), max_length=10, choices=CriticalityChoices, default=CriticalityChoices.MEDIUM,
     )
-    knowledge = models.CharField(
-        verbose_name=_('knowledge'), max_length=20, choices=KnowledgeChoices, default=KnowledgeChoices.NAME_ONLY,
-        help_text=_('How much of the system is documented.'),
-    )
     vendor = _netbox_fk(
         'dcim.Manufacturer', models.SET_NULL, related_name='ot_systems', blank=True, null=True,
         verbose_name=_('vendor'),
@@ -170,7 +165,7 @@ class OTSystem(ContactsMixin, PrimaryModel):
         related_query_name='target_system',
     )
 
-    clone_fields = ('kind', 'site', 'location', 'status', 'criticality', 'knowledge', 'vendor', 'tenant')
+    clone_fields = ('kind', 'site', 'location', 'status', 'criticality', 'vendor', 'tenant')
 
     class Meta:
         ordering = ('site', 'name')
@@ -193,9 +188,6 @@ class OTSystem(ContactsMixin, PrimaryModel):
 
     def get_criticality_color(self):
         return CriticalityChoices.colors.get(self.criticality)
-
-    def get_knowledge_color(self):
-        return KnowledgeChoices.colors.get(self.knowledge)
 
     def get_vendor_support_color(self):
         return VendorSupportChoices.colors.get(self.vendor_support)
@@ -223,18 +215,18 @@ class SystemVirtualMachine(models.Model):
 
 class Zone(PrimaryModel):
     """
-    A group of networks that share a security level, in the IEC 62443 sense.
-    Internet and Enterprise IT are zones too, so a flow to "anywhere
-    outside" has an end.
+    A group of networks that share a security level, in the IEC 62443 sense:
+    a place. Internet and Enterprise IT are zones too, so a flow to
+    "anywhere outside" has an end. Zones at the Outside level hold the data
+    flow ends given by name only.
     """
     name = models.CharField(verbose_name=_('name'), max_length=100, unique=True)
     level = models.CharField(
         verbose_name=_('level'), max_length=10, choices=ZoneLevelChoices, blank=True,
-        help_text=_('Purdue level, for sorting and the zone map.'),
-    )
-    outside = models.BooleanField(
-        verbose_name=_('outside the plant'), default=False,
-        help_text=_('Such as Internet. Data flow ends outside the plant, given by name only, are in this zone.'),
+        help_text=_(
+            'Purdue level, for the zone map and the checks on conduits. Outside: the internet or a vendor\'s '
+            'network; data flow ends given by name only are there.'
+        ),
     )
     security_level_target = models.PositiveSmallIntegerField(
         verbose_name=_('target security level'), blank=True, null=True,

@@ -41,7 +41,6 @@ menu = PluginMenu(
         )),
         (_('Reports'), (
             _report('report_crossings', _('Zone Crossings'), 'netbox_ot.view_dataflow'),
-            _report('report_gaps', _('Documentation Gaps'), 'netbox_ot.view_otsystem'),
             _report('report_conduits', _('Conduit Overview'), 'netbox_ot.view_conduit'),
             _report('report_findings', _('Findings'), 'netbox_ot.view_otsystem'),
             _report('report_audit', _('Audit Report'), 'netbox_ot.view_otsystem'),

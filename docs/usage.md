@@ -10,8 +10,8 @@ The kinds of system and the protocols are lists you can change under
 Add one **OT system** per production system, as people on the floor name
 it: a machining centre, an automated storage system, an FMS, an MES
 server. Only the name and site are needed. A system known by name only is
-valid: set **Knowledge** to *Name only* and write in **Operating notes** how
-to start it and who to ask. Detail comes when someone learns it.
+valid: write in **Operating notes** how to start it and who to ask. Detail
+comes when someone learns it.
 
 Then, as you know more:
 
@@ -24,8 +24,12 @@ Then, as you know more:
   Contacts work best as teams or functions, so they outlive staff changes.
 - **Recovery notes**: where backups, install media and licences are.
 
-The system page shows the record, its notes, contacts and a summary. When
-knowledge is *Name only*, the operating notes come first. Its tabs:
+The system page shows the record, its notes, contacts and a summary, and a
+**What is documented** card: a checklist that fills itself from what is
+recorded (devices, system owner, zones, data flows, confirmed paths, remote
+access, operating and recovery notes). Each open line links to the form
+that closes it. A system with no devices, data flows or notes is shown as
+the finding **Known by name only**. Its tabs:
 
 - **Network**: each member with its role, addresses on the machine network
   and on the plant network, and its zone; the system's NAT.
@@ -58,6 +62,13 @@ Enterprise IT are zones too, so a flow to "anywhere outside" has an end. A
 prefix belongs to at most one zone; addresses in a smaller prefix with no
 zone of its own fall into the zone of the containing prefix in the same VRF.
 
+A zone's **Level** is its Purdue level: Outside (the internet, a vendor's
+network), Level 5, Level 4, DMZ, Level 3 down to Level 0. The zone map draws
+zones in that order. While there are no zones, the zone list offers
+**Create starter zones**: Internet (Outside), Enterprise (Level 4),
+Industrial DMZ, Site operations (Level 3) and Area control (Level 2). Each is
+an ordinary zone to rename or delete.
+
 A device is in the zones of its IP addresses, and a system in the zones of
 its members.
 
@@ -77,9 +88,8 @@ A **data flow** is one kind of conversation, read as "source opens a
 connection to target". Each end is an OT system, a device, a virtual
 machine, a prefix or a zone. An end outside the plant (a vendor's cloud
 service, a remote engineer) needs no NetBox object: leave the object empty
-and type its name under **Outside source** or **Outside target**. Mark the
-zones that stand for the outside world, such as Internet, as **Outside the
-plant**: ends given by name are in those zones, so a conduit to them can be
+and type its name under **Outside source** or **Outside target**. Ends given
+by name are in the zones at the **Outside** level, so their path can be
 checked. Use the system as the end when the servers
 behind it change more often than the machine; use a device when it matters
 which one (remote access to one HMI, a NAT target).
@@ -136,7 +146,6 @@ flow form leaves these fields out.
 | Report | Shows |
 |---|---|
 | Zone Crossings | Flows between zones with no conduit or the wrong one, with **Add conduit** for the two zones. |
-| Documentation Gaps | Systems known by name only or partly, without a system owner, or out of vendor support. |
 | Remote Access | Every way in, how it is enabled and who uses it. |
 | Conduit Overview | Every conduit with its zones, firewall, flows, and flows between the same zones that lack a conduit. |
 | Findings | Every open finding by kind. |

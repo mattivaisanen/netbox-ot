@@ -16,7 +16,6 @@ from .choices import (
     CriticalityChoices,
     DirectionChoices,
     FlowStatusChoices,
-    KnowledgeChoices,
     PurposeChoices,
     SystemStatusChoices,
     VendorSupportChoices,
@@ -44,7 +43,6 @@ class OTSystemFilterSet(TenancyFilterSet, PrimaryModelFilterSet):
     )
     status = django_filters.MultipleChoiceFilter(choices=SystemStatusChoices)
     criticality = django_filters.MultipleChoiceFilter(choices=CriticalityChoices)
-    knowledge = django_filters.MultipleChoiceFilter(choices=KnowledgeChoices)
     vendor_support = django_filters.MultipleChoiceFilter(choices=VendorSupportChoices)
     site_id = django_filters.ModelMultipleChoiceFilter(queryset=Site.objects.all(), label=_('Site (ID)'))
     location_id = TreeNodeMultipleChoiceFilter(
@@ -96,7 +94,7 @@ class ZoneFilterSet(PrimaryModelFilterSet):
 
     class Meta:
         model = Zone
-        fields = ('id', 'name', 'security_level_target', 'outside', 'description')
+        fields = ('id', 'name', 'security_level_target', 'description')
 
     def search(self, queryset, name, value):
         if not value.strip():

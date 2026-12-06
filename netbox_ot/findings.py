@@ -14,19 +14,21 @@ key is never renamed.
     ot.conduit_skips_level    a conduit joins the plant floor (levels 0 to 3)
                               straight to a level above the DMZ
     ot.vendor_support_ended   an OT system's vendor support has ended
-    ot.knowledge_name_only    an OT system is documented by name only
+    ot.knowledge_name_only    an OT system is known by name only: no members,
+                              no data flows, no operating or recovery notes
     ot.no_owner               an OT system has no System owner contact
 """
 from dataclasses import dataclass
 from typing import Callable
 
 from django.contrib.contenttypes.models import ContentType
+from django.db.models import Q
 from django.utils.translation import gettext_lazy as _
 
 from tenancy.models import ContactAssignment
 
 from . import settings
-from .choices import FlowStatusChoices, KnowledgeChoices, VendorSupportChoices
+from .choices import FlowStatusChoices, VendorSupportChoices
 from .models import Conduit, DataFlow, OTSystem
 from .paths import passed_dmz, skips_level
 from .zones import ZoneResolver
@@ -113,6 +115,18 @@ def systems_without_owner(queryset=None):
     return queryset.exclude(pk__in=owners)
 
 
+def systems_known_by_name_only(queryset=None):
+    """Systems with nothing but a name: no members, no data flows, no operating or recovery notes."""
+    queryset = OTSystem.objects.all() if queryset is None else queryset
+    system_type = ContentType.objects.get_for_model(OTSystem)
+    # Without members, a system's flows can only be at the system itself.
+    with_flows = DataFlow.objects.filter(Q(source_type=system_type) | Q(target_type=system_type))
+    flow_ends = {pk for pair in with_flows.values_list('source_id', 'target_id') for pk in pair}
+    return queryset.filter(
+        device_memberships=None, vm_memberships=None, operating_notes='', recovery_notes='',
+    ).exclude(pk__in=flow_ends)
+
+
 def conduits_skipping_level():
     return [
         (conduit, f'{conduit.zone_a} ({conduit.zone_a.get_level_display()}) ↔ '
@@ -152,9 +166,9 @@ FINDINGS = (
         lambda: _systems(vendor_support=VendorSupportChoices.ENDED),
     ),
     Finding(
-        KNOWLEDGE_NAME_ONLY, _('Documented by name only'), OTSystem,
-        _('Nothing but the name of the system is known.'),
-        lambda: _systems(knowledge=KnowledgeChoices.NAME_ONLY),
+        KNOWLEDGE_NAME_ONLY, _('Known by name only'), OTSystem,
+        _('Nothing but the name is recorded: no devices, data flows or notes.'),
+        lambda: [(system, '') for system in systems_known_by_name_only()],
     ),
     Finding(
         NO_OWNER, _('No system owner'), OTSystem,
@@ -175,7 +189,7 @@ def system_findings(system):
     keys = []
     if system.vendor_support == VendorSupportChoices.ENDED:
         keys.append(VENDOR_SUPPORT_ENDED)
-    if system.knowledge == KnowledgeChoices.NAME_ONLY:
+    if systems_known_by_name_only(OTSystem.objects.filter(pk=system.pk)).exists():
         keys.append(KNOWLEDGE_NAME_ONLY)
     if systems_without_owner(OTSystem.objects.filter(pk=system.pk)).exists():
         keys.append(NO_OWNER)

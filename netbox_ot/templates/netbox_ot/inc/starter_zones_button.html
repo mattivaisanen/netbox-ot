@@ -1,0 +1,8 @@
+{% load i18n %}
+{% comment %}Shown on the empty zone list: Internet, Enterprise, Industrial DMZ, Site operations, Area control.{% endcomment %}
+<form method="post" action="{% url 'plugins:netbox_ot:zone_starter' %}" class="d-inline">
+  {% csrf_token %}
+  <button type="submit" class="btn btn-primary" title="{% trans "Internet, Enterprise, Industrial DMZ, Site operations and Area control, each an ordinary zone to rename or delete" %}">
+    <i class="mdi mdi-layers-plus" aria-hidden="true"></i> {% trans "Create starter zones" %}
+  </button>
+</form>

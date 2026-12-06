@@ -13,7 +13,6 @@
         <tr><th scope="row">{% trans "Name" %}</th><td>{{ object.name }}</td></tr>
         <tr><th scope="row">{% trans "Level" %}</th><td>{{ object.get_level_display|placeholder }}</td></tr>
         <tr><th scope="row">{% trans "Target security level" %}</th><td>{{ object.security_level_target|placeholder }}</td></tr>
-        <tr><th scope="row">{% trans "Outside the plant" %}</th><td>{% checkmark object.outside %}</td></tr>
         <tr><th scope="row">{% trans "Description" %}</th><td>{{ object.description|placeholder }}</td></tr>
       </table>
     </div>

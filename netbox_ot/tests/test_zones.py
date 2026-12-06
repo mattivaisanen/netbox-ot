@@ -71,9 +71,9 @@ class ZoneTests(TestCase):
 
     def test_end_outside_the_plant_is_in_the_outside_zone(self):
         data_flow = flow(None, self.plant.gateway, source_external='Vendor portal', purpose='remote_access')
-        # No zone is marked "outside the plant" yet: nothing to judge.
+        # No zone is at the Outside level yet: nothing to judge.
         self.assertEqual(keys(data_flow), [])
-        self.plant.internet.outside = True
+        self.plant.internet.level = 'outside'
         self.plant.internet.save()
         self.assertEqual(keys(data_flow), [findings.FLOW_WITHOUT_CONDUIT])
 

@@ -9,7 +9,8 @@ page a person is already on:
   is in; the prefix list gets a Set zone button for the prefixes it shows;
 - VRF: the systems using it as their internal network;
 - location: an Add OT system button, and an "OT systems" tab
-  (views.LocationOTSystemsView).
+  (views.LocationOTSystemsView);
+- the plugin's own zone list, while empty: Create starter zones.
 """
 from urllib.parse import urlencode
 
@@ -20,7 +21,7 @@ from django.utils.translation import gettext as _
 from netbox.plugins import PluginTemplateExtension
 
 from . import public
-from .models import Conduit, OTSystem, ZonePrefix
+from .models import Conduit, OTSystem, Zone, ZonePrefix
 from .zones import ZoneResolver
 
 TEMPLATE = 'netbox_ot/inc/core_card.html'
@@ -126,4 +127,14 @@ class LocationButtons(PluginTemplateExtension):
         return _button(url, _('Add OT system'))
 
 
-template_extensions = (MemberCard, PrefixCard, PrefixListButtons, VRFCard, LocationButtons)
+class StarterZonesButton(PluginTemplateExtension):
+    """Create starter zones, offered only while there are no zones at all."""
+    models = ['netbox_ot.zone']
+
+    def list_buttons(self):
+        if not self.context['request'].user.has_perm('netbox_ot.add_zone') or Zone.objects.exists():
+            return ''
+        return self.render('netbox_ot/inc/starter_zones_button.html')
+
+
+template_extensions = (MemberCard, PrefixCard, PrefixListButtons, VRFCard, LocationButtons, StarterZonesButton)

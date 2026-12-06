@@ -42,19 +42,6 @@ class CriticalityChoices(ChoiceSet):
     )
 
 
-class KnowledgeChoices(ChoiceSet):
-    """How much of a system is documented. Set by hand."""
-    NAME_ONLY = 'name_only'
-    PARTIAL = 'partial'
-    DOCUMENTED = 'documented'
-
-    CHOICES = (
-        (NAME_ONLY, _('Name only'), 'red'),
-        (PARTIAL, _('Partial'), 'orange'),
-        (DOCUMENTED, _('Documented'), 'green'),
-    )
-
-
 class VendorSupportChoices(ChoiceSet):
     SUPPORTED = 'supported'
     ENDED = 'ended'
@@ -69,19 +56,23 @@ class VendorSupportChoices(ChoiceSet):
 
 class ZoneLevelChoices(ChoiceSet):
     """
-    Purdue levels, top down. The zone map draws zones in this order, so a
-    replacement list in FIELD_CHOICES should keep the top level first.
+    Purdue levels, top down, with Outside (the internet, a vendor's network)
+    above them all. The zone map draws zones in this order, so a replacement
+    list in FIELD_CHOICES should keep the top level first, and keep
+    `outside`: data flow ends given by name only are in the Outside zones.
     """
     key = 'Zone.level'
 
     #: Levels the Purdue checks know (paths.py): the plant floor, the DMZ
     #: between it and IT, and the levels above. Levels added through
     #: FIELD_CHOICES are drawn on the zone map but not checked.
+    OUTSIDE = 'outside'
     PLANT = ('0', '1', '2', '3')
     DMZ = 'dmz'
-    ABOVE_DMZ = ('4', '5')
+    ABOVE_DMZ = ('4', '5', OUTSIDE)
 
     CHOICES = [
+        (OUTSIDE, _('Outside')),
         ('5', _('Level 5')),
         ('4', _('Level 4')),
         ('dmz', _('DMZ')),

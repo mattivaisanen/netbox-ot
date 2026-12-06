@@ -5,14 +5,19 @@
 New:
 
 - OT systems with member devices and virtual machines, internal network,
-  gateway, kind, status, criticality, knowledge level, vendor support,
+  gateway, kind, status, criticality, vendor support,
   operating and recovery notes, and contacts by role. Contact roles System
   owner, Technical responsible, Production responsible, Vendor support and
   Remote user are added on install.
 - Zones made of prefixes, conduits between zones, and data flows between
   OT systems, devices, virtual machines, prefixes and zones. An end outside
-  the plant is given by name only and belongs to the zones marked
-  "outside the plant".
+  the plant is given by name only and belongs to the zones at the Outside
+  level.
+- Zone levels run from Outside through Level 5 to Level 0, with the DMZ.
+  An empty zone list offers **Create starter zones**.
+- **What is documented** on each system: a checklist that fills itself
+  (devices, owner, zones, flows, confirmed paths, remote access, notes),
+  with a link to close each gap.
 - Each data flow has a path: the conduits it passes, in order. The plugin
   suggests it from the conduits that exist and **Confirm path** stores it;
   a confirmed path that stops fitting shows as a finding again. A flow can
@@ -24,7 +29,7 @@ New:
   machine's own LAN and puts the prefix in a zone.
 - Topology tab on each system and **OT → Topology** with the plant-wide
   zone map.
-- Reports: zone crossings without conduit, documentation gaps, remote
+- Reports: zone crossings without conduit, remote
   access, conduits, findings, and a printable audit report per site or
   zone with a ZIP of CSV files.
 - OT system and zone shown on device, virtual machine, prefix and VRF

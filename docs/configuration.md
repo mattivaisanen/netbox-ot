@@ -32,7 +32,7 @@ list instead of replacing it.
 | Key | List |
 |---|---|
 | `netbox_ot.OTSystem.status` | System status |
-| `netbox_ot.Zone.level` | Zone levels, top down (the zone map draws them in this order) |
+| `netbox_ot.Zone.level` | Zone levels, top down (the zone map draws them in this order). Keep `outside`: ends given by name are in those zones. Only `outside`, `5`, `4`, `dmz` and `0` to `3` are used by the Purdue checks. |
 | `netbox_ot.DataFlow.purpose` | Purposes (keep `remote_access`: those flows are the remote access list) |
 | `netbox_ot.DataFlow.access_method` | Remote access methods |
 

@@ -5,7 +5,8 @@ from django.urls import reverse
 
 from dcim.models import Location
 
-from ..models import Conduit, OTSystem, Protocol, SystemKind
+from .. import findings
+from ..models import Conduit, OTSystem, Protocol, SystemKind, Zone
 from .utils import Plant, flow, make_superuser
 
 
@@ -41,7 +42,7 @@ class PageTests(TestCase):
             self.assertPage(reverse(f'plugins:netbox_ot:otsystem_{tab}', kwargs={'pk': self.plant.machine.pk}))
 
     def test_reports(self):
-        for name in ('topology', 'report_crossings', 'report_gaps', 'report_remote_access', 'report_conduits',
+        for name in ('topology', 'report_crossings', 'report_remote_access', 'report_conduits',
                      'report_findings'):
             self.assertPage(reverse(f'plugins:netbox_ot:{name}'))
         response = self.assertPage(reverse('plugins:netbox_ot:report_crossings'))
@@ -80,13 +81,33 @@ class PageTests(TestCase):
         self.assertContains(self.assertPage(tab), 'Add remote access')
         self.assertPage(reverse('plugins:netbox_ot:dataflow_add_remote_access'))
         edit = self.client.get(reverse('plugins:netbox_ot:dataflow_edit', kwargs={'pk': self.access.pk}))
-        self.assertRedirects(edit, reverse('plugins:netbox_ot:dataflow_edit_remote_access', kwargs={'pk': self.access.pk}))
+        own_form = reverse('plugins:netbox_ot:dataflow_edit_remote_access', kwargs={'pk': self.access.pk})
+        self.assertRedirects(edit, own_form)
 
         # Add to OT system from the server's own page.
         self.assertContains(self.assertPage(self.plant.server.get_absolute_url()), 'Add to OT system')
         url = reverse('plugins:netbox_ot:device_add_to_system', kwargs={'pk': self.plant.server.pk})
         self.client.post(url, {'system': self.plant.machine.pk})
         self.assertIn(self.plant.server, self.plant.machine.devices.all())
+
+    def test_documented_card_and_name_only_finding(self):
+        system = OTSystem.objects.create(name='M3', site=self.plant.site)
+        self.assertEqual(
+            [obj for obj, _detail in findings.BY_KEY[findings.KNOWLEDGE_NAME_ONLY].find()], [system],
+        )
+        self.assertContains(self.assertPage(system.get_absolute_url()), 'What is documented')
+        system.operating_notes = 'Start from the main panel.'
+        system.save()
+        self.assertEqual(findings.BY_KEY[findings.KNOWLEDGE_NAME_ONLY].find(), [])
+
+    def test_starter_zones_only_while_empty(self):
+        self.assertNotContains(self.assertPage(reverse('plugins:netbox_ot:zone_list')), 'Create starter zones')
+        Conduit.objects.all().delete()
+        Zone.objects.all().delete()
+        self.assertContains(self.assertPage(reverse('plugins:netbox_ot:zone_list')), 'Create starter zones')
+        self.client.post(reverse('plugins:netbox_ot:zone_starter'))
+        self.assertEqual(Zone.objects.get(level='outside').name, 'Internet')
+        self.assertEqual(Zone.objects.count(), 5)
 
     def test_set_zone_on_filtered_prefixes(self):
         url = reverse('plugins:netbox_ot:prefix_set_zone')
