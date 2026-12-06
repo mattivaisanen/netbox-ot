@@ -30,7 +30,7 @@ from dcim.models import Location, Site
 from tenancy.models import ContactAssignment
 from utilities.views import ConditionalLoginRequiredMixin
 
-from . import findings, integrations, public, settings, topology
+from . import findings, public, settings, topology
 from .choices import FlowStatusChoices, KnowledgeChoices, PurposeChoices, VendorSupportChoices
 from .filtersets import flows_at_systems_q
 from .models import Conduit, DataFlow, OTSystem, Zone
@@ -108,8 +108,8 @@ class CrossingsReportView(ReportView):
         return {'rows': rows}
 
     def csv_rows(self, request, context):
-        return 'ot-zone-crossings.csv', ['Flow', 'Finding', 'Zones', 'Exception'], [
-            [str(row.object), row.label, row.detail, 'accepted' if row.accepted else '']
+        return 'ot-zone-crossings.csv', ['Flow', 'Finding', 'Zones'], [
+            [str(row.object), row.label, row.detail]
             for row in context['rows']
         ]
 
@@ -161,7 +161,7 @@ def system_of_end(obj):
 
 
 def remote_access_rows(flows):
-    """Each remote access flow with the system it reaches, its users (contacts) and its review status."""
+    """Each remote access flow with the system it reaches and its users (contacts)."""
     flows = list(flows.select_related('conduit').prefetch_related('source', 'target'))
     users = defaultdict(list)
     assignments = ContactAssignment.objects.filter(
@@ -174,7 +174,6 @@ def remote_access_rows(flows):
             'flow': flow,
             'system': system_of_end(flow.target) or system_of_end(flow.source),
             'contacts': users[flow.pk],
-            'review': integrations.review_status(flow),
         }
         for flow in flows
     ]
@@ -187,14 +186,13 @@ class RemoteAccessReportView(ReportView):
 
     def get_context(self, request):
         flows = DataFlow.objects.restrict(request.user, 'view').filter(purpose=PurposeChoices.REMOTE_ACCESS)
-        return {'rows': remote_access_rows(flows), 'reviews_installed': integrations.reviews() is not None}
+        return {'rows': remote_access_rows(flows)}
 
     def csv_rows(self, request, context):
-        return 'ot-remote-access.csv', ['Data flow', 'System', 'Method', 'Enabled', 'Conduit', 'Users', 'Review'], [
+        return 'ot-remote-access.csv', ['Data flow', 'System', 'Method', 'Enabled', 'Conduit', 'Users'], [
             [row['flow'], row['system'] or '', row['flow'].get_access_method_display(),
              row['flow'].get_access_enabled_display(), row['flow'].conduit or '',
-             ', '.join(f'{c.contact} ({c.role})' for c in row['contacts']),
-             ', '.join(f'{r.policy_name}: {r.status}' for r in row['review'])]
+             ', '.join(f'{c.contact} ({c.role})' for c in row['contacts'])]
             for row in context['rows']
         ]
 
@@ -252,11 +250,11 @@ class FindingsView(ReportView):
         groups = [
             (finding, [row for row in rows if row.key == finding.key]) for finding in findings.FINDINGS
         ]
-        return {'groups': groups, 'reviews_installed': integrations.reviews() is not None}
+        return {'groups': groups}
 
     def csv_rows(self, request, context):
-        return 'ot-findings.csv', ['Key', 'Finding', 'Object', 'Detail', 'Exception'], [
-            [row.key, row.label, str(row.object), row.detail, 'accepted' if row.accepted else '']
+        return 'ot-findings.csv', ['Key', 'Finding', 'Object', 'Detail'], [
+            [row.key, row.label, str(row.object), row.detail]
             for _finding, rows in context['groups'] for row in rows
         ]
 
@@ -348,7 +346,7 @@ class AuditView(ReportView):
         zone_map = topology.zone_map(systems, resolver)
         zone_map['bands'] = [band for band in zone_map['bands'] if band.zone in scope_zones]
 
-        # Flows crossing zones, at least one end in scope, with their conduit or exception.
+        # Flows crossing zones, at least one end in scope, with their conduit and finding.
         flows = DataFlow.objects.restrict(request.user, 'view').exclude(status=FlowStatusChoices.RETIRED)
         flows = list(flows.select_related('conduit', 'target_address').prefetch_related('source', 'target'))
         resolver.prime_flows(flows)
@@ -361,10 +359,9 @@ class AuditView(ReportView):
             if not crossing(source, target) or not ((source | target) & scope_zones):
                 continue
             key = next((k for pk, k in flagged if pk == flow.pk), None)
-            exception = integrations.active_exception(flow, key) if key else None
             crossing_rows.append({
                 'flow': flow, 'source_zones': sorted(source, key=str), 'target_zones': sorted(target, key=str),
-                'finding': findings.label(key) if key else '', 'exception': exception,
+                'finding': findings.label(key) if key else '',
             })
 
         accesses = DataFlow.objects.restrict(request.user, 'view').filter(
@@ -383,9 +380,7 @@ class AuditView(ReportView):
             'systems': [{'system': system, 'owner': owners.get(system.pk)} for system in systems],
             'crossings': crossing_rows,
             'remote_access': remote_access_rows(accesses),
-            'exceptions': [row for row in gaps if row.accepted],
-            'gaps': [row for row in gaps if not row.accepted],
-            'reviews_installed': integrations.reviews() is not None,
+            'gaps': gaps,
         })
         return context
 
@@ -405,20 +400,16 @@ class AuditView(ReportView):
                  row['system'].get_vendor_support_display(), row['owner'] or '']
                 for row in context['systems']
             ]),
-            'zone_crossings.csv': (['Flow', 'From zones', 'To zones', 'Conduit', 'Finding', 'Exception'], [
+            'zone_crossings.csv': (['Flow', 'From zones', 'To zones', 'Conduit', 'Finding'], [
                 [row['flow'], ', '.join(map(str, row['source_zones'])), ', '.join(map(str, row['target_zones'])),
-                 row['flow'].conduit or '', row['finding'], row['exception'] or '']
+                 row['flow'].conduit or '', row['finding']]
                 for row in context['crossings']
             ]),
-            'remote_access.csv': (['Data flow', 'System', 'Method', 'Enabled', 'Users', 'Review'], [
+            'remote_access.csv': (['Data flow', 'System', 'Method', 'Enabled', 'Users'], [
                 [row['flow'], row['system'] or '', row['flow'].get_access_method_display(),
                  row['flow'].get_access_enabled_display(),
-                 ', '.join(f'{c.contact} ({c.role})' for c in row['contacts']),
-                 ', '.join(f'{r.policy_name}: {r.status}' for r in row['review'])]
+                 ', '.join(f'{c.contact} ({c.role})' for c in row['contacts'])]
                 for row in context['remote_access']
-            ]),
-            'exceptions.csv': (['Finding', 'Object', 'Exception'], [
-                [row.label, row.object, row.exception] for row in context['exceptions']
             ]),
             'gaps.csv': (['Finding', 'Object', 'Detail'], [
                 [row.label, row.object, row.detail] for row in context['gaps']

@@ -89,8 +89,7 @@
               <td>{{ row.target_zones|join:", " }}</td>
               <td>{{ row.flow.conduit|linkify|placeholder }}</td>
               <td>
-                {% if row.exception %}<span class="badge text-bg-orange">{{ row.finding }}</span> {{ row.exception }}
-                {% elif row.finding %}<span class="badge text-bg-red">{{ row.finding }}</span>{% endif %}
+                {% if row.finding %}<span class="badge text-bg-red">{{ row.finding }}</span>{% endif %}
               </td>
             </tr>
           {% empty %}
@@ -105,7 +104,7 @@
     <h2 class="card-header">{% trans "Remote access" %}</h2>
     <div class="table-responsive">
       <table class="table table-hover">
-        <thead><tr><th>{% trans "Data flow" %}</th><th>{% trans "Method" %}</th><th>{% trans "Enabled" %}</th><th>{% trans "Users" %}</th>{% if reviews_installed %}<th>{% trans "Review" %}</th>{% endif %}</tr></thead>
+        <thead><tr><th>{% trans "Data flow" %}</th><th>{% trans "Method" %}</th><th>{% trans "Enabled" %}</th><th>{% trans "Users" %}</th></tr></thead>
         <tbody>
           {% for row in remote_access %}
             <tr>
@@ -113,30 +112,14 @@
               <td>{{ row.flow.get_access_method_display|placeholder }}</td>
               <td>{{ row.flow.get_access_enabled_display|placeholder }}</td>
               <td>{% for assignment in row.contacts %}{{ assignment.contact }} ({{ assignment.role }}){% if not forloop.last %}, {% endif %}{% empty %}{{ ''|placeholder }}{% endfor %}</td>
-              {% if reviews_installed %}
-                <td>{% for review in row.review %}{{ review.policy_name }}: {% if review.last_reviewed %}{{ review.last_reviewed|isodate }}{% else %}{% trans "never" %}{% endif %}{% if review.overdue %} ({% trans "overdue" %}){% endif %}{% if not forloop.last %}<br>{% endif %}{% empty %}{{ ''|placeholder }}{% endfor %}</td>
-              {% endif %}
             </tr>
           {% empty %}
-            <tr><td colspan="5" class="text-muted">{% trans "None" %}</td></tr>
+            <tr><td colspan="4" class="text-muted">{% trans "None" %}</td></tr>
           {% endfor %}
         </tbody>
       </table>
     </div>
   </div>
-
-  {% if reviews_installed %}
-    <div class="card">
-      <h2 class="card-header">{% trans "Exceptions" %}</h2>
-      <ul class="list-group list-group-flush">
-        {% for row in exceptions %}
-          <li class="list-group-item">{{ row.object|linkify }}: {{ row.label }} · {{ row.exception }}</li>
-        {% empty %}
-          <li class="list-group-item text-muted">{% trans "None" %}</li>
-        {% endfor %}
-      </ul>
-    </div>
-  {% endif %}
 
   <div class="card">
     <h2 class="card-header">{% trans "Gaps" %}</h2>

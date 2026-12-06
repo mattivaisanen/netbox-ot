@@ -17,10 +17,9 @@ How the plugin is put together, and why.
   block deleting a site, device or prefix. Data flow ends are generic
   (content type + ID).
 - **No database queries at startup.** Form querysets are lazy; `ready()`
-  only connects signals and registers findings with netbox-reviews.
-- **Other plugins only through guarded public modules**: our
-  `public.py` for others, `netbox_reviews.public` for reviews. No other
-  plugin's internals are imported.
+  only connects signals.
+- **No other plugin is imported.** Other plugins use ours through
+  `public.py`.
 
 ## Module map
 
@@ -29,7 +28,6 @@ How the plugin is put together, and why.
 | `models.py` | `SystemKind` and `Protocol` (lists edited in the UI), `OTSystem`, `Zone`, `Conduit`, `DataFlow` and their through tables (`SystemDevice`, `SystemVirtualMachine`, `ZonePrefix`, `ConduitDevice`). |
 | `zones.py` | `ZoneResolver`: which zones an address, device, VM, system or prefix is in. Loads all zoned prefixes once and addresses in bulk. |
 | `findings.py` | The finding keys and how each is found. `check_flows()` is the one pass over data flows. |
-| `integrations.py` | Optional netbox-reviews support: register findings, read exceptions and review status. |
 | `public.py` | The stable interface for other plugins (docs/integrating.md). |
 | `topology.py` | Data for the system topology and the zone map. |
 | `reports.py` | Report views, CSV export, the audit report and its ZIP. |
@@ -74,14 +72,11 @@ Remote access has no model of its own: it is a `DataFlow` whose purpose is
 puts such an end in the zones marked `outside`. Migration 0003 moved the
 earlier remote access records onto data flows.
 
-## Findings and netbox-reviews
+## Findings
 
 `findings.FINDINGS` lists each finding with its key, model and a `find()`
-callable returning `(object, detail)` pairs. On startup they are offered to
-`netbox_reviews.public.register_finding()` when that plugin is installed and
-its `API_VERSION` is 1. Every call into it is wrapped, so a reviews version
-with other names logs an error instead of breaking OT pages. Keys are never
-renamed: exceptions refer to them.
+callable returning `(object, detail)` pairs. Findings only warn; nothing is
+refused on save. Keys are never renamed.
 
 ## Tests
 

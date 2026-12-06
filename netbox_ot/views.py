@@ -14,7 +14,7 @@ from ipam.models import VRF, IPAddress, Prefix
 from netbox.views import generic
 from utilities.views import ConditionalLoginRequiredMixin, ViewTab, register_model_view
 
-from . import filtersets, findings, forms, integrations, tables, topology
+from . import filtersets, findings, forms, tables, topology
 from .choices import PurposeChoices
 from .filtersets import flows_at_systems_q
 from .models import Conduit, DataFlow, OTSystem, Protocol, SystemKind, Zone
@@ -174,11 +174,9 @@ class OTSystemView(generic.ObjectView):
                     flows_at_systems_q([instance], ends=('source',)), needed_for_production=True,
                 ).prefetch_related('target')
             ],
-            'findings': findings.with_exceptions(
+            'findings': findings.as_rows(
                 [(instance, key, '') for key in findings.system_findings(instance)] + flow_findings
             ),
-            'review_status': integrations.review_status(instance),
-            'reviews_installed': integrations.reviews() is not None,
         }
 
 
@@ -534,7 +532,7 @@ class DataFlowView(generic.ObjectView):
         return {
             'source_zones': sorted(source_zones, key=str),
             'target_zones': sorted(target_zones, key=str),
-            'findings': findings.with_exceptions(rows),
+            'findings': findings.as_rows(rows),
             'contacts': _contacts_by_role(instance),
         }
 

@@ -43,8 +43,8 @@ class FlowBox:
     far: object
     #: "opens" from our side, or "opened by" the far end, as a short sentence.
     summary: str
-    #: 'open', 'accepted' (an exception covers it) or '' (no finding).
-    finding: str = ''
+    #: True when the flow has an open finding.
+    finding: bool = False
 
 
 @dataclass
@@ -90,16 +90,16 @@ def system_topology(system, resolver=None):
         )
 
     flagged = {
-        flow.pk: findings.with_exceptions([(flow, key, detail)])[0]
-        for flow, key, detail in findings.check_flows(DataFlow.objects.filter(pk__in=[f.pk for f in flows]), resolver)
+        flow.pk for flow, _key, _detail in findings.check_flows(
+            DataFlow.objects.filter(pk__in=[f.pk for f in flows]), resolver,
+        )
     }
     groups = {}
     inside = []
     for flow in flows:
         source_ours = is_ours(flow.source_type_id, flow.source_id)
         target_ours = is_ours(flow.target_type_id, flow.target_id)
-        found = flagged.get(flow.pk)
-        state = ('accepted' if found.accepted else 'open') if found else ''
+        state = flow.pk in flagged
         if source_ours and target_ours:
             inside.append(FlowBox(flow, flow.target, _summary(flow, True, flow.source), state))
             continue
@@ -173,7 +173,5 @@ def zone_map(systems=None, resolver=None):
             band.conduits_below.append(conduit)
         else:
             skipping.append(conduit)
-    crossings = [
-        row for row in findings.all_findings(keys={findings.FLOW_WITHOUT_CONDUIT}) if not row.accepted
-    ]
+    crossings = findings.all_findings(keys={findings.FLOW_WITHOUT_CONDUIT})
     return {'bands': bands, 'skipping': skipping, 'crossings': crossings}

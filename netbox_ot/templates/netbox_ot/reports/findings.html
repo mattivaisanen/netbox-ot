@@ -3,11 +3,7 @@
 
 {% block content %}
 <p class="text-secondary">
-  {% if reviews_installed %}
-    {% trans "Every open OT finding. An accepted exception (from netbox-reviews) turns a finding amber; the exceptions themselves are listed in that plugin." %}
-  {% else %}
-    {% trans "Every open OT finding. With netbox-reviews installed, a finding can be accepted as an exception." %}
-  {% endif %}
+  {% trans "Every open OT finding." %}
 </p>
 {% for finding, rows in groups %}
   <div class="card">

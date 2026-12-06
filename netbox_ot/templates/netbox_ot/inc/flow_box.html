@@ -1,10 +1,10 @@
 {% load helpers i18n %}
-{% comment %}One flow in a topology view. Red border: open finding. Amber: accepted as exception.{% endcomment %}
-<div class="border rounded p-2 mb-2 bg-body{% if box.finding == 'open' %} border-danger{% elif box.finding == 'accepted' %} border-warning{% endif %}">
+{% comment %}One flow in a topology view. Red border: open finding.{% endcomment %}
+<div class="border rounded p-2 mb-2 bg-body{% if box.finding %} border-danger{% endif %}">
   <div class="fw-bold">{{ box.far|linkify|placeholder }}</div>
   <div class="small"><a href="{{ box.flow.get_absolute_url }}">{{ box.summary }}</a></div>
   <div class="small text-secondary">
     {{ box.flow.get_purpose_display }}{% if box.flow.needed_for_production %} · {% trans "needed" %}{% endif %}
-    {% if box.finding == 'open' %} · <span class="text-danger">{% trans "no conduit" %}</span>{% elif box.finding == 'accepted' %} · <span class="text-warning">{% trans "accepted" %}</span>{% endif %}
+    {% if box.finding %} · <span class="text-danger">{% trans "no conduit" %}</span>{% endif %}
   </div>
 </div>

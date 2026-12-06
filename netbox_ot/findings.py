@@ -2,8 +2,8 @@
 What counts as a finding: something in the OT documentation that a person
 should look at. The plugin only warns; it never refuses to save.
 
-Each finding has a fixed key. netbox-reviews stores exceptions against these
-keys, so a key is never renamed.
+Each finding has a fixed key, so scripts and saved filters keep working; a
+key is never renamed.
 
     ot.flow_without_conduit   a data flow leaves its zone and names no conduit
     ot.conduit_mismatch       a data flow's conduit doesn't join its two zones
@@ -19,7 +19,7 @@ from django.utils.translation import gettext_lazy as _
 
 from tenancy.models import ContactAssignment
 
-from . import integrations, settings
+from . import settings
 from .choices import FlowStatusChoices, KnowledgeChoices, VendorSupportChoices
 from .models import DataFlow, OTSystem
 from .zones import ZoneResolver, conduit_fits, crossing
@@ -139,28 +139,15 @@ class OpenFinding:
     key: str
     object: object
     detail: str
-    #: The netbox-reviews exception that accepts it, or None.
-    exception: object = None
 
     @property
     def label(self):
         return label(self.key)
 
-    @property
-    def accepted(self):
-        return self.exception is not None
 
-    @property
-    def accept_url(self):
-        return None if self.accepted else integrations.exception_add_url(self.object, self.key)
-
-
-def with_exceptions(rows):
-    """OpenFinding for each (object, key, detail), with its exception looked up."""
-    return [
-        OpenFinding(key, obj, detail, integrations.active_exception(obj, key))
-        for obj, key, detail in rows
-    ]
+def as_rows(rows):
+    """OpenFinding for each (object, key, detail)."""
+    return [OpenFinding(key, obj, detail) for obj, key, detail in rows]
 
 
 def all_findings(keys=None):
@@ -173,4 +160,4 @@ def all_findings(keys=None):
     for finding in wanted:
         if finding.model is not DataFlow:
             rows.extend((obj, finding.key, detail) for obj, detail in finding.find())
-    return with_exceptions(rows)
+    return as_rows(rows)

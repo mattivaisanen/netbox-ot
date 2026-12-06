@@ -1,11 +1,4 @@
 {% load helpers i18n %}
-{% comment %}One finding: red while open, amber when an exception in netbox-reviews accepts it.{% endcomment %}
-{% if row.accepted %}
-  <span class="badge text-bg-orange" title="{% trans "Accepted as exception" %}: {{ row.exception }}">{{ row.label }}</span>
-{% else %}
-  <span class="badge text-bg-red">{{ row.label }}</span>
-{% endif %}
+{% comment %}One open finding, with what it is about.{% endcomment %}
+<span class="badge text-bg-red">{{ row.label }}</span>
 {% if row.detail %}<span class="text-secondary small">{{ row.detail }}</span>{% endif %}
-{% if row.accept_url and perms.netbox_reviews.add_riskexception %}
-  <a href="{{ row.accept_url }}" class="btn btn-sm btn-outline-secondary ms-1">{% trans "Accept as exception" %}</a>
-{% endif %}

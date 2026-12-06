@@ -14,7 +14,7 @@
       <thead>
         <tr>
           <th>{% trans "Data flow" %}</th><th>{% trans "System" %}</th><th>{% trans "Method" %}</th>
-          <th>{% trans "Enabled" %}</th><th>{% trans "Users" %}</th>{% if reviews_installed %}<th>{% trans "Review" %}</th>{% endif %}
+          <th>{% trans "Enabled" %}</th><th>{% trans "Users" %}</th>
         </tr>
       </thead>
       <tbody>
@@ -25,17 +25,9 @@
             <td>{{ row.flow.get_access_method_display|placeholder }}</td>
             <td>{% if row.flow.access_enabled %}{% badge row.flow.get_access_enabled_display bg_color=row.flow.get_access_enabled_color %}{% else %}{{ ''|placeholder }}{% endif %}</td>
             <td>{% for assignment in row.contacts %}{{ assignment.contact|linkify }} <span class="small text-secondary">{{ assignment.role }}</span>{% if not forloop.last %}<br>{% endif %}{% empty %}{{ ''|placeholder }}{% endfor %}</td>
-            {% if reviews_installed %}
-              <td>
-                {% for review in row.review %}
-                  {% if review.overdue %}<span class="badge text-bg-red">{% trans "Overdue" %}</span>{% endif %}
-                  {% if review.last_reviewed %}{{ review.last_reviewed|isodate }}{% else %}{% trans "Never" %}{% endif %}
-                {% empty %}{{ ''|placeholder }}{% endfor %}
-              </td>
-            {% endif %}
           </tr>
         {% empty %}
-          <tr><td colspan="6" class="text-muted">{% trans "No data flows with the remote access purpose." %}</td></tr>
+          <tr><td colspan="5" class="text-muted">{% trans "No data flows with the remote access purpose." %}</td></tr>
         {% endfor %}
       </tbody>
     </table>

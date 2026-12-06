@@ -36,19 +36,3 @@ built only from `dependency_links()`, and use `system_of()` to group
 member devices under their system on its service map. Until it does,
 relationships to OT systems can be added by hand: OT systems are ordinary
 NetBox objects.
-
-## netbox-reviews
-
-The OT plugin uses `netbox_reviews.public` (API version 1) the same way,
-guarded. It registers its findings there, so they also appear in that
-plugin's reports:
-
-| Finding key | Raised on | When |
-|---|---|---|
-| `ot.flow_without_conduit` | Data flow | Its ends are in different zones and no conduit is set. |
-| `ot.conduit_mismatch` | Data flow | Its conduit does not join the flow's two zones. |
-| `ot.vendor_support_ended` | OT system | Vendor support is Ended. |
-| `ot.knowledge_name_only` | OT system | Knowledge is Name only. |
-| `ot.no_owner` | OT system | No contact in the owner role. |
-
-Keys never change, because exceptions refer to them.

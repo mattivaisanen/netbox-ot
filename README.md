@@ -50,9 +50,6 @@ objects, used as they are.
 
 All optional, none required:
 
-- **netbox-reviews**: accept a finding as an exception (it then shows amber
-  instead of red), and see periodic review status on systems and remote
-  access.
 - **netbox-relationships**: reads the data flows marked "needed for
   production" through `netbox_ot.public` (see
   [docs/integrating.md](docs/integrating.md)).

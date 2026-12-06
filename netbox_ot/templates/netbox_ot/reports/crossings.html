@@ -18,7 +18,7 @@
             <td>{{ row.object|linkify }}</td>
             <td>{% include 'netbox_ot/inc/finding.html' %}</td>
             <td class="text-end text-nowrap">
-              {% if row.add_conduit_url and not row.accepted and perms.netbox_ot.add_conduit %}
+              {% if row.add_conduit_url and perms.netbox_ot.add_conduit %}
                 <a href="{{ row.add_conduit_url }}" class="btn btn-sm btn-primary">{% trans "Add conduit" %}</a>
               {% endif %}
               {% if perms.netbox_ot.change_dataflow %}

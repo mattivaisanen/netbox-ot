@@ -105,10 +105,10 @@ up in the same report as any other flow.
 |---|---|
 | Zone Crossings | Flows between zones with no conduit or the wrong one, with **Add conduit** for the two zones. |
 | Documentation Gaps | Systems known by name only or partly, without a system owner, or out of vendor support. |
-| Remote Access | Every way in, how it is enabled, who uses it, and its review status with netbox-reviews. |
+| Remote Access | Every way in, how it is enabled and who uses it. |
 | Conduit Overview | Every conduit with its zones, firewall, flows, and flows between the same zones that lack a conduit. |
-| Findings | Every open finding by kind. With netbox-reviews, **Accept as exception**; an accepted finding shows amber. |
-| Audit Report | For one site or zone: zone map, systems, flows crossing zones, remote access, exceptions and gaps, stamped with the date and your name. Print it or save it as PDF from the browser, or download the same sections as a ZIP of CSV files. |
+| Findings | Every open finding by kind. |
+| Audit Report | For one site or zone: zone map, systems, flows crossing zones, remote access and gaps, stamped with the date and your name. Print it or save it as PDF from the browser, or download the same sections as a ZIP of CSV files. |
 
 Most reports can be downloaded as CSV. Reports show the state today; keep
 the saved audit report as the record of an audit.

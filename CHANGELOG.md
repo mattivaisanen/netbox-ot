@@ -24,8 +24,6 @@ New:
   zone with a ZIP of CSV files.
 - OT system and zone shown on device, virtual machine, prefix and VRF
   pages; an **OT systems** tab on locations.
-- With netbox-reviews installed: accept a finding as an exception, and see
-  review status on systems and remote access flows.
 - System kinds and protocols are lists edited in the web UI under
   **OT → Setup**, starting with a common set. TCP (other) and UDP (other)
   cover applications that use their own port; the data flow's ports say
