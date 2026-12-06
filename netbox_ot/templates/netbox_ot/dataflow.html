@@ -8,6 +8,7 @@
   <div class="col col-12 col-xl-6">
     <div class="card">
       <h2 class="card-header">{% trans "Data Flow" %}</h2>
+      <div class="card-body pb-0"><p>{{ object.sentence }}</p></div>
       <table class="table table-hover attr-table">
         <tr>
           <th scope="row">{% trans "Source" %}</th>
@@ -27,7 +28,7 @@
         </tr>
         <tr><th scope="row">{% trans "Target address" %}</th><td>{{ object.target_address|linkify|placeholder }}</td></tr>
         <tr><th scope="row">{% trans "Protocol" %}</th><td>{{ object.protocol|linkify }}{% if object.ports %} {{ object.ports_display }}{% endif %}</td></tr>
-        <tr><th scope="row">{% trans "Data moves" %}</th><td>{{ object.get_direction_display }}</td></tr>
+        <tr><th scope="row">{% trans "Data goes" %}</th><td>{{ object.get_direction_display }}</td></tr>
         <tr><th scope="row">{% trans "Purpose" %}</th><td>{{ object.get_purpose_display }}</td></tr>
         <tr><th scope="row">{% trans "Needed for production" %}</th><td>{% checkmark object.needed_for_production %}</td></tr>
         <tr><th scope="row">{% trans "Via" %}</th><td>{{ object.via|linkify|placeholder }}</td></tr>

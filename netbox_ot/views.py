@@ -24,6 +24,18 @@ from .models import Conduit, DataFlow, OTSystem, Protocol, SystemKind, Zone, Zon
 from .paths import skips_level
 from .zones import ZoneResolver
 
+#: The plugin's mental model, said once under the title of each plant network list.
+MODEL_SENTENCE = gettext_lazy('Zones are places, conduits are doors, flows are journeys.')
+
+
+class IntroListView(generic.ObjectListView):
+    """A list with one line under its title saying what the objects are."""
+    template_name = 'netbox_ot/object_list_intro.html'
+    intro = ''
+
+    def get_extra_context(self, request):
+        return {'intro': f'{MODEL_SENTENCE} {self.intro}'}
+
 
 def _contacts_by_role(obj):
     """The object's contacts, ordered by role, for the overview card."""
@@ -401,7 +413,10 @@ class InternalNetworkView(ConditionalLoginRequiredMixin, View):
 #
 
 @register_model_view(Zone, 'list', path='', detail=False)
-class ZoneListView(generic.ObjectListView):
+class ZoneListView(IntroListView):
+    intro = gettext_lazy(
+        'A zone is networks with the same protection: one cell, the plant floor, the office, the internet.'
+    )
     queryset = Zone.objects.prefetch_related('prefixes', 'tags')
     filterset = filtersets.ZoneFilterSet
     filterset_form = forms.ZoneFilterForm
@@ -425,7 +440,15 @@ class ZoneView(generic.ObjectView):
         in_zone = [system for system in systems if instance in resolver.system_zones(system.pk)]
         system_table = tables.OTSystemTable(in_zone, exclude=('pk',), orderable=False)
         prefixes = instance.prefixes.restrict(request.user, 'view').select_related('vrf')
-        return {'conduit_table': conduit_table, 'system_table': system_table, 'prefixes': prefixes}
+        # Findings about this zone's doors: conduits that skip the DMZ.
+        rows = [
+            (conduit, findings.CONDUIT_SKIPS_LEVEL, '')
+            for conduit in conduits.select_related('zone_a', 'zone_b') if skips_level(conduit)
+        ]
+        return {
+            'conduit_table': conduit_table, 'system_table': system_table, 'prefixes': prefixes,
+            'findings': findings.as_rows(rows),
+        }
 
 
 class StarterZonesView(ConditionalLoginRequiredMixin, View):
@@ -495,7 +518,11 @@ class ZoneBulkDeleteView(generic.BulkDeleteView):
 #
 
 @register_model_view(Conduit, 'list', path='', detail=False)
-class ConduitListView(generic.ObjectListView):
+class ConduitListView(IntroListView):
+    intro = gettext_lazy(
+        'A conduit is one firewall crossing between two neighbouring zones. A flow may pass several; the plugin '
+        'finds them.'
+    )
     queryset = with_flow_count(
         Conduit.objects.select_related('zone_a', 'zone_b').prefetch_related('enforced_by', 'tags'),
     )
@@ -556,7 +583,8 @@ class ConduitBulkDeleteView(generic.BulkDeleteView):
 #
 
 @register_model_view(DataFlow, 'list', path='', detail=False)
-class DataFlowListView(generic.ObjectListView):
+class DataFlowListView(IntroListView):
+    intro = gettext_lazy('A data flow reads as "source talks to target over a protocol, for a purpose".')
     queryset = DataFlow.objects.select_related('protocol', 'target_address').prefetch_related(
         'source', 'target', 'via', 'tags',
     )

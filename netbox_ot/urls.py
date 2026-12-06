@@ -29,9 +29,7 @@ urlpatterns = [
     path('prefixes/set-zone/', views.SetZoneView.as_view(), name='prefix_set_zone'),
 
     path('topology/', reports.TopologyView.as_view(), name='topology'),
-    path('reports/zone-crossings/', reports.CrossingsReportView.as_view(), name='report_crossings'),
     path('reports/remote-access/', reports.RemoteAccessReportView.as_view(), name='report_remote_access'),
-    path('reports/conduits/', reports.ConduitsReportView.as_view(), name='report_conduits'),
     path('reports/findings/', reports.FindingsView.as_view(), name='report_findings'),
     path('reports/audit/', reports.AuditView.as_view(), name='report_audit'),
 ]

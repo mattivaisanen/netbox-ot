@@ -48,7 +48,7 @@ in each zone. Context: zone_map (topology.zone_map()).
         </div>
       {% endfor %}
     {% endif %}
-    <div class="small text-secondary text-uppercase mb-1">{% trans "Zone crossings without conduit" %}</div>
+    <div class="small text-secondary text-uppercase mb-1">{% trans "Flows with no route" %}</div>
     {% for row in zone_map.crossings %}
       <div class="border border-danger rounded p-2 mb-2">
         <div class="small">{{ row.object|linkify }}</div>

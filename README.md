@@ -16,6 +16,21 @@ It answers the questions asked when a machine stops or an auditor calls:
 - **How does the vendor get in?** Every way in from outside, with
   how it is switched on and who uses it.
 
+## How it works
+
+**Zones are places, conduits are doors, flows are journeys.** A zone is a
+group of networks with the same protection (a cell, the plant floor, the
+office, the internet). A conduit is one firewall crossing between two
+neighbouring zones. A data flow is one conversation, "X talks to Y over Z,
+for W", and passes as many conduits as it takes to get there.
+
+The plant network (zones, which prefixes are in them, conduits) is set up
+once, usually by the network team. Systems (machines, their devices, flows
+and remote access) are documented one at a time by OT engineers, often
+from the device's own NetBox page. Documenting a machine never means
+editing zones or conduits: the plugin works out which zone each device is
+in and which conduits a flow passes, and asks a person to confirm.
+
 ## What it adds
 
 - **OT systems**: a machine, a storage system, an FMS or a server
@@ -47,9 +62,10 @@ It answers the questions asked when a machine stops or an auditor calls:
   one step, so machines that reuse the same addresses stay apart.
 - **Topology**: a tab on every system (its flows grouped by zone around its
   devices) and **OT → Topology** with the plant-wide zone map.
-- **Reports**: zone crossings without conduit, remote
-  access, conduits, findings and a printable audit report per site or zone
-  (also as a ZIP of CSV files).
+- **Findings** on the object they are about, and one plant-wide Findings
+  list filtered by site, zone and system. A **Remote access** list and a
+  printable **audit report** per site or zone (also as a ZIP of CSV
+  files).
 - On NetBox's own pages, so most documenting starts where you already are:
   a **Data flows** tab and an OT card on devices and VMs (**Add to OT
   system**, **Add conduit** on firewalls), **Set zone** on a prefix and on

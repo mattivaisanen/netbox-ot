@@ -33,14 +33,17 @@ class SystemKindTable(OrganizationalModelTable):
 
 class ProtocolTable(OrganizationalModelTable):
     name = tables.Column(linkify=True, verbose_name=_('Name'))
+    default_ports = columns.ArrayColumn(verbose_name=_('Default ports'))
     flow_count = columns.LinkedCountColumn(
         viewname='plugins:netbox_ot:dataflow_list', url_params={'protocol_id': 'pk'}, verbose_name=_('Data flows'),
     )
 
     class Meta(OrganizationalModelTable.Meta):
         model = Protocol
-        fields = ('pk', 'id', 'name', 'slug', 'description', 'flow_count', 'created', 'last_updated')
-        default_columns = ('pk', 'name', 'description', 'flow_count')
+        fields = (
+            'pk', 'id', 'name', 'slug', 'default_ports', 'description', 'flow_count', 'created', 'last_updated',
+        )
+        default_columns = ('pk', 'name', 'default_ports', 'description', 'flow_count')
 
 
 class OTSystemTable(TenancyColumnsMixin, PrimaryModelTable):
@@ -92,15 +95,22 @@ class ConduitTable(PrimaryModelTable):
         viewname='plugins:netbox_ot:dataflow_list', url_params={'conduit_id': 'pk'}, verbose_name=_('Flows passing'),
         accessor='flow_count',
     )
+    findings = tables.TemplateColumn(
+        template_code=(
+            '{% load i18n %}{% if record.skips_level %}'
+            '<span class="badge text-bg-red">{% trans "Skips a level" %}</span>{% endif %}'
+        ),
+        orderable=False, verbose_name=_('Findings'),
+    )
     tags = columns.TagColumn(url_name='plugins:netbox_ot:conduit_list')
 
     class Meta(PrimaryModelTable.Meta):
         model = Conduit
         fields = (
-            'pk', 'id', 'name', 'zone_a', 'zone_b', 'enforced_by', 'policy', 'flow_count', 'description', 'tags',
-            'created', 'last_updated',
+            'pk', 'id', 'name', 'zone_a', 'zone_b', 'enforced_by', 'policy', 'flow_count', 'findings', 'description',
+            'tags', 'created', 'last_updated',
         )
-        default_columns = ('pk', 'name', 'zone_a', 'zone_b', 'enforced_by', 'flow_count')
+        default_columns = ('pk', 'name', 'zone_a', 'zone_b', 'enforced_by', 'flow_count', 'findings')
 
 
 class DataFlowTable(PrimaryModelTable):
@@ -110,7 +120,7 @@ class DataFlowTable(PrimaryModelTable):
     target_address = tables.Column(linkify=True, verbose_name=_('Target address'))
     protocol = tables.Column(linkify=True, verbose_name=_('Protocol'))
     ports = tables.Column(accessor='ports_display', orderable=False, verbose_name=_('Ports'))
-    direction = columns.ChoiceFieldColumn(verbose_name=_('Data moves'))
+    direction = columns.ChoiceFieldColumn(verbose_name=_('Data goes'))
     purpose = columns.ChoiceFieldColumn(verbose_name=_('Purpose'))
     needed_for_production = columns.BooleanColumn(verbose_name=_('Needed'))
     via = tables.Column(linkify=True, orderable=False, verbose_name=_('Via'))

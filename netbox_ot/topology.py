@@ -150,7 +150,7 @@ class Band:
 def zone_map(systems=None, resolver=None):
     """
     {'bands': [Band, ...] top down, 'skipping': conduits between zones that
-    are not next to each other, 'crossings': open zone-crossing findings}.
+    are not next to each other, 'crossings': flows with no route}.
     """
     resolver = resolver or ZoneResolver()
     zones = sorted(Zone.objects.all(), key=lambda zone: (zone.level_rank, zone.name))

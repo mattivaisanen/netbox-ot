@@ -1,11 +1,30 @@
 # Using the plugin
 
-Everything is under **OT** in the navigation bar.
+Everything is under **OT** in the navigation bar, in two kinds of work:
+
+- **Plant network**, set up once, usually by the network team, and changed
+  when firewalls change: zones and their levels, which prefixes are in which
+  zone, and conduits (one per firewall crossing).
+- **Systems**, documented one machine at a time by OT engineers: the OT
+  system, its devices, contacts and notes, its data flows ("X talks to Y
+  over Z, for W") and remote access.
+
+Documenting a machine never means editing zones or conduits: the plugin
+tells you which zone each device is in and which conduits a flow passes.
+
+| Menu group | Items |
+|---|---|
+| Systems | OT Systems, Data Flows, Remote Access |
+| Plant network | Zones, Conduits, Topology |
+| Review | Findings, Audit Report |
+| Lists | System Kinds, Protocols |
 
 ## Start with the systems
 
 The kinds of system and the protocols are lists you can change under
-**OT → Setup** (System Kinds, Protocols).
+**OT → Lists** (System Kinds, Protocols). A protocol's **default ports**
+(OPC UA 4840, Modbus TCP 502, ...) are filled in on a data flow that gives
+no ports of its own.
 
 Add one **OT system** per production system, as people on the floor name
 it: a machining centre, an automated storage system, an FMS, an MES
@@ -94,8 +113,12 @@ checked. Use the system as the end when the servers
 behind it change more often than the machine; use a device when it matters
 which one (remote access to one HMI, a NAT target).
 
-**Data moves** says which way the data goes, separately from who opens the
-connection. **Needed for production** marks flows production stops without;
+The form reads like the flow's sentence: the **source** talks to the
+target, **over** a protocol and ports, **for** a purpose. **Data goes**
+says which way the data goes (source to target, target to source, both
+ways), separately from who opens the connection: the source always opens
+it, and data can still flow back. **Target address** (under NAT) is the
+address actually dialled when it is not the target's own. **Needed for production** marks flows production stops without;
 other plugins can read those as dependencies.
 
 ### Path
@@ -141,18 +164,31 @@ vendor router, the method, how it is switched on and the procedure. Add
 the people who use it as contacts on the flow afterwards. The ordinary data
 flow form leaves these fields out.
 
-## Reports
+## Findings and reports
 
-| Report | Shows |
+Each finding shows on the object it is about: the system page (with its
+flows' findings), the data flow, the conduit and the zone. The conduit list
+has a **Findings** column and a **Flows passing** column.
+
+| Page | Shows |
 |---|---|
-| Zone Crossings | Flows between zones with no conduit or the wrong one, with **Add conduit** for the two zones. |
+| Findings | Every open finding in the plant, grouped by kind, filtered by site, zone and OT system. |
 | Remote Access | Every way in, how it is enabled and who uses it. |
-| Conduit Overview | Every conduit with its zones, firewall, flows, and flows between the same zones that lack a conduit. |
-| Findings | Every open finding by kind. |
 | Audit Report | For one site or zone: zone map, systems, flows crossing zones, remote access and gaps, stamped with the date and your name. Print it or save it as PDF from the browser, or download the same sections as a ZIP of CSV files. |
 
-Most reports can be downloaded as CSV. Reports show the state today; keep
-the saved audit report as the record of an audit.
+| Finding | On | When |
+|---|---|---|
+| No route | Data flow | It leaves its zone and no conduits lead to its target. |
+| Path not confirmed | Data flow | Nobody confirmed its path, or the confirmed path no longer fits. |
+| Passes the DMZ without stopping | Data flow | Its path goes through the DMZ with no via there. |
+| Conduit skips a level | Conduit | It joins levels 0 to 3 straight to level 4, level 5 or Outside. |
+| Vendor support ended | OT system | Vendor support is Ended. |
+| Known by name only | OT system | No devices, data flows or notes. |
+| No system owner | OT system | No contact in the owner role. |
+
+Findings warn; nothing is ever refused. These pages can be downloaded as
+CSV. They show the state today; keep the saved audit report as the record
+of an audit.
 
 **OT → Topology** shows the zone map (zones by level, the conduits between
 them and the systems in each) and every system's topology, filtered by

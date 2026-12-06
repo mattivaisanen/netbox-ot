@@ -32,7 +32,7 @@ How the plugin is put together, and why.
 | `findings.py` | The finding keys and how each is found. `check_flows()` is the one pass over data flows. |
 | `public.py` | The stable interface for other plugins (docs/integrating.md). |
 | `topology.py` | Data for the system topology and the zone map. |
-| `reports.py` | Report views, CSV export, the audit report and its ZIP. |
+| `reports.py` | The Findings list (with its site, zone and system filter), Remote access, Topology and the audit report with its ZIP. |
 | `signals.py` | Contact roles after migrate, deleting flows whose device/VM/prefix end is deleted, `links_changed`. |
 | `template_content.py` | Cards and buttons on device, VM, prefix, prefix list, VRF and location pages. |
 | `views.py` | Model views, the system tabs, Create internal network, the Data flows tab on devices and VMs, Add to OT system, Set zone, Confirm path and the location tab. |

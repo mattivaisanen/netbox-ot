@@ -5,6 +5,6 @@
   <div class="small"><a href="{{ box.flow.get_absolute_url }}">{{ box.summary }}</a></div>
   <div class="small text-secondary">
     {{ box.flow.get_purpose_display }}{% if box.flow.needed_for_production %} · {% trans "needed" %}{% endif %}
-    {% if box.finding %} · <span class="text-danger">{% trans "no conduit" %}</span>{% endif %}
+    {% if box.finding %} · <span class="text-danger">{% trans "see findings" %}</span>{% endif %}
   </div>
 </div>

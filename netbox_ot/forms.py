@@ -1,5 +1,6 @@
 from django import forms
 from django.contrib.contenttypes.models import ContentType
+from django.db.models import Case, Value, When
 from django.utils.translation import gettext_lazy as _
 
 from dcim.models import Device, Location, Manufacturer, Site
@@ -47,13 +48,18 @@ from .choices import (
     VendorSupportChoices,
     ZoneLevelChoices,
 )
-from .models import Conduit, DataFlow, OTSystem, Protocol, SystemKind, Zone, flow_end_q, flow_via_q
+from .models import FLOW_END_TYPES, Conduit, DataFlow, OTSystem, Protocol, SystemKind, Zone, flow_end_q, flow_via_q
 
 MARKDOWN_HELP = _('<a href="https://docs.netbox.dev/en/stable/reference/markdown/" target="_blank">Markdown</a>')
 
 
 def flow_end_types():
-    return ContentType.objects.filter(flow_end_q()).order_by('app_label', 'model')
+    """The object types a flow end can be, in FLOW_END_TYPES order (the usual ends first)."""
+    rank = Case(*(
+        When(app_label=app_label, model=model, then=Value(number))
+        for number, (app_label, model) in enumerate(FLOW_END_TYPES)
+    ))
+    return ContentType.objects.filter(flow_end_q()).annotate(rank=rank).order_by('rank')
 
 
 def flow_via_types():
@@ -113,11 +119,16 @@ class ProtocolForm(OrganizationalModelForm):
     slug = SlugField()
     comments = CommentField()
 
-    fieldsets = (FieldSet('name', 'slug', 'description', 'tags', name=_('Protocol')),)
+    default_ports = NumericArrayField(
+        label=_('Default ports'), base_field=forms.IntegerField(min_value=1, max_value=65535), required=False,
+        help_text=_('Comma-separated. Filled in on a data flow that gives no ports of its own.'),
+    )
+
+    fieldsets = (FieldSet('name', 'slug', 'default_ports', 'description', 'tags', name=_('Protocol')),)
 
     class Meta:
         model = Protocol
-        fields = ('name', 'slug', 'description', 'owner', 'comments', 'tags')
+        fields = ('name', 'slug', 'default_ports', 'description', 'owner', 'comments', 'tags')
 
 
 class ProtocolBulkEditForm(OrganizationalModelBulkEditForm):
@@ -133,7 +144,7 @@ class ProtocolImportForm(OrganizationalModelImportForm):
 
     class Meta:
         model = Protocol
-        fields = ('name', 'slug', 'description', 'owner', 'comments', 'tags')
+        fields = ('name', 'slug', 'default_ports', 'description', 'owner', 'comments', 'tags')
 
 
 class ProtocolFilterForm(OrganizationalModelFilterSetForm):
@@ -315,6 +326,13 @@ class InternalNetworkForm(forms.Form):
             raise forms.ValidationError(_('Not a valid prefix.'))
 
 
+class FindingFilterForm(forms.Form):
+    """Filters for the plant-wide Findings list."""
+    site = DynamicModelChoiceField(label=_('Site'), queryset=Site.objects.all(), required=False)
+    zone = DynamicModelChoiceField(label=_('Zone'), queryset=Zone.objects.all(), required=False)
+    system = DynamicModelChoiceField(label=_('OT system'), queryset=OTSystem.objects.all(), required=False)
+
+
 class AddToSystemForm(forms.Form):
     """Add a device or virtual machine to an existing OT system, from its own page."""
     system = DynamicModelChoiceField(label=_('OT system'), queryset=OTSystem.objects.all())
@@ -394,7 +412,12 @@ class ZoneFilterForm(PrimaryModelFilterSetForm):
 #
 
 class ConduitForm(PrimaryModelForm):
-    zone_a = DynamicModelChoiceField(label=_('Zone A'), queryset=Zone.objects.all())
+    """One firewall crossing between two neighbouring zones. A flow may pass several; the plugin finds them."""
+    zone_a = DynamicModelChoiceField(
+        label=_('Zone A'), queryset=Zone.objects.all(),
+        help_text=_('One firewall crossing between two neighbouring zones. A flow may pass several; the plugin '
+                    'finds them.'),
+    )
     zone_b = DynamicModelChoiceField(label=_('Zone B'), queryset=Zone.objects.all())
     enforced_by = DynamicModelMultipleChoiceField(
         label=_('Enforced by'), queryset=Device.objects.all(), required=False, selector=True,
@@ -403,7 +426,7 @@ class ConduitForm(PrimaryModelForm):
     comments = CommentField()
 
     fieldsets = (
-        FieldSet('name', 'zone_a', 'zone_b', 'description', 'tags', name=_('Conduit')),
+        FieldSet('zone_a', 'zone_b', 'name', 'description', 'tags', name=_('Conduit')),
         FieldSet('enforced_by', 'policy', name=_('Enforcement')),
     )
 
@@ -509,8 +532,9 @@ class DataFlowForm(FlowFormBase):
 
     fieldsets = (
         FieldSet('source', 'source_external', name=_('Source'), html_id='source'),
-        FieldSet('target', 'target_external', name=_('Target'), html_id='target'),
-        FieldSet('protocol', 'ports', 'direction', 'purpose', 'needed_for_production', name=_('Conversation')),
+        FieldSet('target', 'target_external', name=_('Talks to'), html_id='target'),
+        FieldSet('protocol', 'ports', 'direction', name=_('Over')),
+        FieldSet('purpose', 'needed_for_production', name=_('For')),
         FieldSet('via', 'path', name=_('Path'), html_id='path'),
         FieldSet('status', 'description', 'tags', name=_('Details')),
         FieldSet('target_address', name=_('NAT')),
@@ -576,7 +600,7 @@ class RemoteAccessForm(FlowFormBase):
 
 class DataFlowBulkEditForm(PrimaryModelBulkEditForm):
     protocol = DynamicModelChoiceField(label=_('Protocol'), queryset=Protocol.objects.all(), required=False)
-    direction = forms.ChoiceField(label=_('Data moves'), choices=add_blank_choice(DirectionChoices), required=False)
+    direction = forms.ChoiceField(label=_('Data goes'), choices=add_blank_choice(DirectionChoices), required=False)
     purpose = forms.ChoiceField(label=_('Purpose'), choices=add_blank_choice(PurposeChoices), required=False)
     needed_for_production = forms.NullBooleanField(
         label=_('Needed for production'), required=False, widget=BulkEditNullBooleanSelect(),
@@ -606,7 +630,7 @@ class DataFlowImportForm(PrimaryModelImportForm):
     )
     target_type = CSVContentTypeField(label=_('Target type'), queryset=flow_end_types(), required=False)
     protocol = CSVModelChoiceField(label=_('Protocol'), queryset=Protocol.objects.all(), to_field_name='name')
-    direction = CSVChoiceField(label=_('Data moves'), choices=DirectionChoices, required=False)
+    direction = CSVChoiceField(label=_('Data goes'), choices=DirectionChoices, required=False)
     purpose = CSVChoiceField(label=_('Purpose'), choices=PurposeChoices)
     status = CSVChoiceField(label=_('Status'), choices=FlowStatusChoices, required=False)
     access_method = CSVChoiceField(label=_('Access method'), choices=AccessMethodChoices, required=False)

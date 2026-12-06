@@ -2,10 +2,10 @@
 The OT menu's reports. Each is a read-only page built from the current data;
 most can also be downloaded as CSV (?export=csv).
 
-- Zone crossings: flows between zones with no conduit, or the wrong one.
 - Remote access: every way in, how it is switched on, who uses it.
-- Conduits: every conduit, its zones, firewall and flows.
-- Findings: every open finding by key.
+- Findings: every open finding in the plant, grouped by kind, filtered by
+  site, zone and system. Each finding is also shown on the object it is
+  about (system, flow, conduit, zone).
 - Topology: the plant-wide zone map and every system's topology.
 - Audit: one printable page per site or zone, or a ZIP of CSV files.
 """
@@ -17,9 +17,7 @@ from collections import defaultdict
 from django.contrib.contenttypes.models import ContentType
 from django.http import HttpResponse, HttpResponseForbidden
 from django.shortcuts import render
-from django.urls import reverse
 from django.utils import timezone
-from django.utils.http import urlencode
 from django.utils.translation import gettext_lazy as _
 from django.views.generic import View
 
@@ -27,10 +25,10 @@ from dcim.models import Location, Site
 from tenancy.models import ContactAssignment
 from utilities.views import ConditionalLoginRequiredMixin
 
-from . import findings, public, settings, topology
+from . import findings, forms, public, settings, topology
 from .choices import FlowStatusChoices, PurposeChoices
 from .filtersets import flows_at_systems_q
-from .models import Conduit, DataFlow, OTSystem, Zone, with_flow_count
+from .models import Conduit, DataFlow, OTSystem, Zone
 from .zones import ZoneResolver, crossing
 
 
@@ -81,41 +79,6 @@ def path_text(flow):
     return ' › '.join(str(conduit or '?') for conduit in flow.path_conduits)
 
 
-def add_conduit_url(row, resolver):
-    """A link to a new conduit between the two zones of a crossing, or None."""
-    source, target = resolver.flow_zones(row.object)
-    if len(source) != 1 or len(target) != 1:
-        return None
-    params = {
-        'zone_a': next(iter(source)).pk, 'zone_b': next(iter(target)).pk, 'return_url': row.object.get_absolute_url(),
-    }
-    return f"{reverse('plugins:netbox_ot:conduit_add')}?{urlencode(params)}"
-
-
-#
-# Zone crossings
-#
-
-class CrossingsReportView(ReportView):
-    template_name = 'netbox_ot/reports/crossings.html'
-    title = _('Zone crossings without conduit')
-    permissions = ('netbox_ot.view_dataflow',)
-
-    def get_context(self, request):
-        resolver = ZoneResolver()
-        rows = visible(findings.all_findings(keys={findings.FLOW_WITHOUT_CONDUIT, findings.CONDUIT_MISMATCH}),
-                       request.user)
-        for row in rows:
-            row.add_conduit_url = add_conduit_url(row, resolver)
-        return {'rows': rows}
-
-    def csv_rows(self, request, context):
-        return 'ot-zone-crossings.csv', ['Flow', 'Finding', 'Zones'], [
-            [str(row.object), row.label, row.detail]
-            for row in context['rows']
-        ]
-
-
 #
 # Remote access
 #
@@ -163,43 +126,6 @@ class RemoteAccessReportView(ReportView):
 
 
 #
-# Conduits
-#
-
-def conduit_rows(queryset):
-    """Each conduit with its flow count and the flows between its zones that name no conduit."""
-    crossings = defaultdict(int)
-    resolver = ZoneResolver()
-    for flow, key, _detail in findings.check_flows(resolver=resolver):
-        if key != findings.FLOW_WITHOUT_CONDUIT:
-            continue
-        source, target = resolver.flow_zones(flow)
-        for a in source:
-            for b in target:
-                crossings[frozenset((a.pk, b.pk))] += 1
-    conduits = with_flow_count(queryset.select_related('zone_a', 'zone_b').prefetch_related('enforced_by'))
-    return [{'conduit': conduit, 'missing': crossings.get(conduit.zone_ids, 0)} for conduit in conduits]
-
-
-class ConduitsReportView(ReportView):
-    template_name = 'netbox_ot/reports/conduits.html'
-    title = _('Conduits')
-    permissions = ('netbox_ot.view_conduit', 'netbox_ot.view_dataflow')
-
-    def get_context(self, request):
-        return {'rows': conduit_rows(Conduit.objects.restrict(request.user, 'view'))}
-
-    def csv_rows(self, request, context):
-        return 'ot-conduits.csv', ['Conduit', 'Zone A', 'Zone B', 'Enforced by', 'Policy', 'Flows',
-                                   'Flows without conduit'], [
-            [row['conduit'].name, row['conduit'].zone_a, row['conduit'].zone_b,
-             ', '.join(str(d) for d in row['conduit'].enforced_by.all()), row['conduit'].policy,
-             row['conduit'].flow_count, row['missing']]
-            for row in context['rows']
-        ]
-
-
-#
 # Findings
 #
 
@@ -209,17 +135,43 @@ class FindingsView(ReportView):
     permissions = ('netbox_ot.view_otsystem', 'netbox_ot.view_dataflow')
 
     def get_context(self, request):
+        form = forms.FindingFilterForm(request.GET)
+        wanted = form.cleaned_data if form.is_valid() else {}
         rows = visible(findings.all_findings(), request.user)
+        if any(wanted.get(name) for name in ('site', 'zone', 'system')):
+            resolver = ZoneResolver()
+            rows = [row for row in rows if in_scope(row.object, wanted, resolver)]
         groups = [
             (finding, [row for row in rows if row.key == finding.key]) for finding in findings.FINDINGS
         ]
-        return {'groups': groups}
+        return {'groups': groups, 'filter_form': form, 'total': len(rows)}
 
     def csv_rows(self, request, context):
         return 'ot-findings.csv', ['Key', 'Finding', 'Object', 'Detail'], [
             [row.key, row.label, str(row.object), row.detail]
             for _finding, rows in context['groups'] for row in rows
         ]
+
+
+def in_scope(obj, wanted, resolver):
+    """Is a finding's object in the chosen site, zone and system (each optional)?"""
+    if isinstance(obj, OTSystem):
+        systems, zones = {obj}, resolver.system_zones(obj.pk)
+    elif isinstance(obj, DataFlow):
+        systems = {system for end in (obj.source, obj.target) if (system := system_of_end(end))}
+        source, target = resolver.flow_zones(obj)
+        zones = source | target
+    elif isinstance(obj, Conduit):
+        systems, zones = set(), {obj.zone_a, obj.zone_b}
+    else:
+        return False
+    if (site := wanted.get('site')) and not any(system.site_id == site.pk for system in systems):
+        return False
+    if (zone := wanted.get('zone')) and zone not in zones:
+        return False
+    if (system := wanted.get('system')) and system not in systems:
+        return False
+    return True
 
 
 #

@@ -1,8 +1,8 @@
-"""Applications on their own TCP or UDP port are recorded with the generic protocols and found by port."""
+"""Ports on data flows: generic protocols, ports found by filter, default ports from the protocol."""
 from django.test import TestCase
 
 from ..filtersets import DataFlowFilterSet
-from ..models import DataFlow
+from ..models import Conduit, DataFlow
 from .utils import Plant, flow
 
 
@@ -17,3 +17,16 @@ class GenericProtocolTests(TestCase):
 
         found = DataFlowFilterSet({'port': 50123, 'protocol': ['tcp']}, DataFlow.objects.all()).qs
         self.assertEqual(list(found), [data_flow])
+
+    def test_protocol_default_ports_fill_empty_ports(self):
+        self.assertEqual(flow(self.plant.server, self.plant.machine).ports, [4840])
+        self.assertEqual(flow(self.plant.server, self.plant.machine, ports=[4841]).ports, [4841])
+
+    def test_conduit_without_name_is_named_after_its_zones(self):
+        names = []
+        for _ in range(2):
+            conduit = Conduit(zone_a=self.plant.cell, zone_b=self.plant.operations)
+            conduit.full_clean()
+            conduit.save()
+            names.append(conduit.name)
+        self.assertEqual(names, ['Cell ↔ Operations', 'Cell ↔ Operations 2'])

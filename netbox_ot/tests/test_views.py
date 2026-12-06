@@ -42,11 +42,15 @@ class PageTests(TestCase):
             self.assertPage(reverse(f'plugins:netbox_ot:otsystem_{tab}', kwargs={'pk': self.plant.machine.pk}))
 
     def test_reports(self):
-        for name in ('topology', 'report_crossings', 'report_remote_access', 'report_conduits',
-                     'report_findings'):
+        for name in ('topology', 'report_remote_access'):
             self.assertPage(reverse(f'plugins:netbox_ot:{name}'))
-        response = self.assertPage(reverse('plugins:netbox_ot:report_crossings'))
-        self.assertContains(response, 'No route')
+        # One Findings list for the plant, narrowed to a system.
+        findings_url = reverse('plugins:netbox_ot:report_findings')
+        self.assertContains(self.assertPage(findings_url), 'No route')
+        other = OTSystem.objects.create(name='M9', site=self.plant.site)
+        narrowed = self.assertPage(f'{findings_url}?system={other.pk}')
+        self.assertContains(narrowed, 'Known by name only')
+        self.assertNotContains(narrowed, 'No route')
         audit = reverse('plugins:netbox_ot:report_audit')
         self.assertPage(f'{audit}?site_id={self.plant.site.pk}')
         response = self.client.get(f'{audit}?site_id={self.plant.site.pk}&format=zip')

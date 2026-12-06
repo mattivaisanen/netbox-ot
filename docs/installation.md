@@ -36,11 +36,13 @@
 
 | To do this | A user needs |
 |---|---|
-| See OT systems, their tabs and the system reports | `view_otsystem` |
+| See OT systems, their tabs and the Findings list | `view_otsystem`, `view_dataflow` |
 | See zones, conduits and the topology | `view_zone`, `view_conduit`, `view_dataflow` |
-| See remote access and its report | `view_remoteaccess` |
+| See remote access | `view_dataflow` |
 | Record or change any of them | `add_`, `change_`, `delete_` on that model |
 | Create internal network | `change_otsystem`, `ipam.add_vrf`, `ipam.add_prefix` (and `change_zone` to put it in a zone) |
+| Set zone on prefixes | `change_zone` |
+| Confirm path | `change_dataflow` |
 | The audit report | view on all five models |
 
 Every list and report shows only the objects the user may view.

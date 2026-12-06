@@ -84,15 +84,15 @@ class ZoneLevelChoices(ChoiceSet):
 
 
 class DirectionChoices(ChoiceSet):
-    """Which way the data moves, separate from which end opens the connection."""
+    """Which way the data goes, separate from which end opens the connection."""
     TO_TARGET = 'to_target'
     FROM_TARGET = 'from_target'
     BOTH = 'both'
 
     CHOICES = (
-        (TO_TARGET, _('To target')),
-        (FROM_TARGET, _('From target')),
-        (BOTH, _('Both')),
+        (TO_TARGET, _('Source to target')),
+        (FROM_TARGET, _('Target to source')),
+        (BOTH, _('Both ways')),
     )
 
 

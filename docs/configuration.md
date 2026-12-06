@@ -13,12 +13,12 @@ PLUGINS_CONFIG = {
 | Key | Type | Default | Description |
 |---|---|---|---|
 | `create_contact_roles` | bool | `True` | After `migrate`, add the contact roles System owner, Technical responsible, Production responsible, Vendor support and Remote user. A role whose slug or name already exists is left as it is. |
-| `owner_role` | str | `system-owner` | Slug of the contact role that answers for a system. A system without a contact in this role is a documentation gap. |
+| `owner_role` | str | `system-owner` | Slug of the contact role that answers for a system. A system without a contact in this role is shown as the finding No system owner. |
 
 ## Your own words
 
 **System kinds** and **protocols** are lists you edit in the web UI under
-**OT → Setup**, like device roles: rename, add or delete entries there. The
+**OT → Lists**, like device roles: rename, add or delete entries there. The
 plugin starts with a common set (production machine, material handling,
 control system, server or application; OPC UA, Modbus TCP, S7, EtherNet/IP,
 MQTT, SMB, FTP, HTTPS, RDP, VNC, SSH, NTP, IPsec, OpenVPN, and TCP (other)

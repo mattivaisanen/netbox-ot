@@ -1,26 +1,45 @@
 {% extends 'netbox_ot/reports/_report.html' %}
-{% load helpers i18n %}
+{% load helpers form_helpers i18n %}
+
+{% block report_controls %}
+  <a href="?{% if request.GET %}{{ request.GET.urlencode }}&{% endif %}export=csv" class="btn btn-outline-secondary">
+    <i class="mdi mdi-download" aria-hidden="true"></i> {% trans "Export CSV" %}
+  </a>
+{% endblock %}
 
 {% block content %}
 <p class="text-secondary">
-  {% trans "Every open OT finding." %}
+  {% trans "Every open OT finding in the plant. Each one is also shown on the system, data flow, conduit or zone it is about." %}
 </p>
+<form method="get" class="card mb-3">
+  <div class="card-body row g-3 align-items-end">
+    {% for field in filter_form %}
+      <div class="col-12 col-md-3">{% render_field field %}</div>
+    {% endfor %}
+    <div class="col-12 col-md-3 text-end">
+      <button type="submit" class="btn btn-primary">{% trans "Filter" %}</button>
+    </div>
+  </div>
+</form>
 {% for finding, rows in groups %}
-  <div class="card">
-    <h2 class="card-header">
-      {{ finding.label }} <span class="badge text-bg-{% if rows %}red{% else %}green{% endif %} ms-1">{{ rows|length }}</span>
-      <div class="card-subtitle small text-secondary">{{ finding.description }} <code>{{ finding.key }}</code></div>
-    </h2>
-    {% if rows %}
+  {% if rows %}
+    <div class="card">
+      <h2 class="card-header">
+        {{ finding.label }} <span class="badge text-bg-red ms-1">{{ rows|length }}</span>
+        <div class="card-subtitle small text-secondary">{{ finding.description }} <code>{{ finding.key }}</code></div>
+      </h2>
       <ul class="list-group list-group-flush">
         {% for row in rows %}
           <li class="list-group-item d-flex flex-wrap gap-2 align-items-center">
             <span class="me-2">{{ row.object|linkify }}</span>
-            {% include 'netbox_ot/inc/finding.html' %}
+            {% if row.detail %}<span class="text-secondary small">{{ row.detail }}</span>{% endif %}
           </li>
         {% endfor %}
       </ul>
-    {% endif %}
-  </div>
+    </div>
+  {% endif %}
 {% endfor %}
+{% if not total %}
+  <p class="text-success">{% trans "No open findings." %}</p>
+{% endif %}
 {% endblock %}

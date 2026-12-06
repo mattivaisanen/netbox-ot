@@ -41,13 +41,14 @@ from .choices import (
     ZoneLevelChoices,
 )
 
-#: Object types a data flow can start or end at, as (app_label, model).
+#: Object types a data flow can start or end at, as (app_label, model), in
+#: the order the form offers them: the usual ends first.
 FLOW_END_TYPES = (
     ('netbox_ot', 'otsystem'),
-    ('netbox_ot', 'zone'),
     ('dcim', 'device'),
     ('virtualization', 'virtualmachine'),
     ('ipam', 'prefix'),
+    ('netbox_ot', 'zone'),
 )
 
 
@@ -91,6 +92,11 @@ class SystemKind(OrganizationalModel):
 
 class Protocol(OrganizationalModel):
     """A protocol a data flow speaks: OPC UA, Modbus TCP, SMB, ..."""
+    default_ports = ArrayField(
+        base_field=models.PositiveIntegerField(validators=(MinValueValidator(1), MaxValueValidator(65535))),
+        blank=True, default=list, verbose_name=_('default ports'),
+        help_text=_('Filled in on a data flow that gives no ports of its own.'),
+    )
 
     class Meta:
         ordering = ('name',)
@@ -220,7 +226,10 @@ class Zone(PrimaryModel):
     "anywhere outside" has an end. Zones at the Outside level hold the data
     flow ends given by name only.
     """
-    name = models.CharField(verbose_name=_('name'), max_length=100, unique=True)
+    name = models.CharField(
+        verbose_name=_('name'), max_length=100, unique=True,
+        help_text=_('Networks with the same protection: one cell, the plant floor, the office, the internet.'),
+    )
     level = models.CharField(
         verbose_name=_('level'), max_length=10, choices=ZoneLevelChoices, blank=True,
         help_text=_(
@@ -274,7 +283,10 @@ class Conduit(PrimaryModel):
     places. A data flow may pass several on its way. The firewall holds the
     rules; this says where they are.
     """
-    name = models.CharField(verbose_name=_('name'), max_length=100, unique=True)
+    name = models.CharField(
+        verbose_name=_('name'), max_length=100, unique=True, blank=True,
+        help_text=_('Leave empty for "Zone A ↔ Zone B".'),
+    )
     zone_a = models.ForeignKey(
         to=Zone, on_delete=models.PROTECT, related_name='conduits_a', verbose_name=_('zone A'),
     )
@@ -302,10 +314,28 @@ class Conduit(PrimaryModel):
         super().clean()
         if self.zone_a_id and self.zone_a_id == self.zone_b_id:
             raise ValidationError({'zone_b': _('A conduit joins two different zones.')})
+        if not self.name and self.zone_a_id and self.zone_b_id:
+            self.name = self._free_name(f'{self.zone_a} ↔ {self.zone_b}')
+
+    def _free_name(self, name):
+        """`name`, or `name 2`, `name 3`... when another conduit has it (two firewalls between the same zones)."""
+        taken = set(Conduit.objects.exclude(pk=self.pk).filter(name__startswith=name).values_list('name', flat=True))
+        candidate, number = name, 1
+        while candidate in taken:
+            number += 1
+            candidate = f'{name} {number}'
+        return candidate[:100]
 
     @property
     def zone_ids(self):
         return frozenset((self.zone_a_id, self.zone_b_id))
+
+    @property
+    def skips_level(self):
+        """Does it join the plant floor straight to a level above the DMZ? See paths.skips_level()."""
+        from .paths import skips_level
+
+        return skips_level(self)
 
 
 class ConduitDevice(models.Model):
@@ -362,7 +392,8 @@ class DataFlow(ContactsMixin, PrimaryModel):
         blank=True, default=list, verbose_name=_('ports'),
     )
     direction = models.CharField(
-        verbose_name=_('data moves'), max_length=20, choices=DirectionChoices, default=DirectionChoices.TO_TARGET,
+        verbose_name=_('data goes'), max_length=20, choices=DirectionChoices, default=DirectionChoices.TO_TARGET,
+        help_text=_('The source opens the connection. Data can still flow back.'),
     )
     purpose = models.CharField(verbose_name=_('purpose'), max_length=30, choices=PurposeChoices)
     needed_for_production = models.BooleanField(
@@ -429,6 +460,18 @@ class DataFlow(ContactsMixin, PrimaryModel):
             raise ValidationError(errors)
         if self.source_type_id and self.source_type_id == self.target_type_id and self.source_id == self.target_id:
             raise ValidationError(_('Source and target must be different.'))
+        # No ports given: use the protocol's usual ones (OPC UA 4840, Modbus TCP 502, ...).
+        if not self.ports and self.protocol_id and self.protocol.default_ports:
+            self.ports = list(self.protocol.default_ports)
+
+    @property
+    def sentence(self):
+        """The flow as one sentence: "PLC talks to MES over OPC UA 4840, for production data"."""
+        ports = f' {self.ports_display}' if self.ports else ''
+        return _('{source} talks to {target} over {protocol}{ports}, for {purpose}').format(
+            source=self.source_label, target=self.target_label, protocol=self.protocol, ports=ports,
+            purpose=self.get_purpose_display().lower(),
+        )
 
     @property
     def source_label(self):

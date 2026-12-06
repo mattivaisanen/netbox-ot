@@ -29,9 +29,15 @@ New:
   machine's own LAN and puts the prefix in a zone.
 - Topology tab on each system and **OT → Topology** with the plant-wide
   zone map.
-- Reports: zone crossings without conduit, remote
-  access, conduits, findings, and a printable audit report per site or
-  zone with a ZIP of CSV files.
+- Findings shown on the system, data flow, conduit and zone they are
+  about, and one plant-wide **Findings** list filtered by site, zone and
+  system. A **Remote access** list and a printable audit report per site
+  or zone with a ZIP of CSV files.
+- The OT menu is split into Systems (documented per machine), Plant network
+  (set up once), Review and Lists. A data flow reads as "X talks to Y over
+  Z, for W"; **Data goes** replaces **Data moves**.
+- Protocols have default ports, filled in on data flows that give none.
+- A conduit's name can be left empty; it becomes "Zone A ↔ Zone B".
 - OT system and zone shown on device, virtual machine, prefix and VRF
   pages; an **OT systems** tab on locations.
 - Document from NetBox's own pages: a **Data flows** tab on devices and
@@ -42,7 +48,7 @@ New:
 - Remote access has a short form of its own; the data flow form no longer
   shows the remote access fields.
 - System kinds and protocols are lists edited in the web UI under
-  **OT → Setup**, starting with a common set. TCP (other) and UDP (other)
+  **OT → Lists**, starting with a common set. TCP (other) and UDP (other)
   cover applications that use their own port; the data flow's ports say
   which.
 - A **+** button next to Vendor and Kind on systems and Protocol on data
