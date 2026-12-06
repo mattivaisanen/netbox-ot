@@ -74,6 +74,13 @@ class ZoneLevelChoices(ChoiceSet):
     """
     key = 'Zone.level'
 
+    #: Levels the Purdue checks know (paths.py): the plant floor, the DMZ
+    #: between it and IT, and the levels above. Levels added through
+    #: FIELD_CHOICES are drawn on the zone map but not checked.
+    PLANT = ('0', '1', '2', '3')
+    DMZ = 'dmz'
+    ABOVE_DMZ = ('4', '5')
+
     CHOICES = [
         ('5', _('Level 5')),
         ('4', _('Level 4')),

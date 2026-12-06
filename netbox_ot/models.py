@@ -7,9 +7,10 @@ The plugin's models.
   member devices and virtual machines.
 - Zone: networks (prefixes) that share a security level.
 - Conduit: the allowed path between two zones and what enforces it.
-- DataFlow: one kind of conversation between two ends. A flow whose
-  purpose is remote access also says how that access is switched on; an
-  end outside the plant (a vendor's cloud service) is just a name.
+- DataFlow: one kind of conversation between two ends, and the conduits it
+  passes on the way (its path). A flow whose purpose is remote access also
+  says how that access is switched on; an end outside the plant (a vendor's
+  cloud service) is just a name.
 
 Every foreign key to a NetBox table is made without a database constraint
 (db_constraint=False). While the plugin is installed Django still applies
@@ -21,6 +22,8 @@ from django.contrib.postgres.fields import ArrayField
 from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
+from django.db.models.functions import Coalesce
+from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
 from netbox.models import OrganizationalModel, PrimaryModel
@@ -49,12 +52,28 @@ FLOW_END_TYPES = (
 )
 
 
-def flow_end_q():
-    """limit_choices_to for the ends of a data flow."""
+#: Object types a data flow can pass through on its way (its "via").
+FLOW_VIA_TYPES = (
+    ('dcim', 'device'),
+    ('virtualization', 'virtualmachine'),
+)
+
+
+def _types_q(types):
     query = models.Q()
-    for app_label, model in FLOW_END_TYPES:
+    for app_label, model in types:
         query |= models.Q(app_label=app_label, model=model)
     return query
+
+
+def flow_end_q():
+    """limit_choices_to for the ends of a data flow."""
+    return _types_q(FLOW_END_TYPES)
+
+
+def flow_via_q():
+    """limit_choices_to for the device or VM a data flow passes through."""
+    return _types_q(FLOW_VIA_TYPES)
 
 
 def _netbox_fk(to, on_delete, **kwargs):
@@ -258,7 +277,11 @@ class ZonePrefix(models.Model):
 
 
 class Conduit(PrimaryModel):
-    """The allowed path between two zones. The firewall holds the rules; this says where they are."""
+    """
+    One firewall crossing between two neighbouring zones: a door between two
+    places. A data flow may pass several on its way. The firewall holds the
+    rules; this says where they are.
+    """
     name = models.CharField(verbose_name=_('name'), max_length=100, unique=True)
     zone_a = models.ForeignKey(
         to=Zone, on_delete=models.PROTECT, related_name='conduits_a', verbose_name=_('zone A'),
@@ -308,6 +331,12 @@ class DataFlow(ContactsMixin, PrimaryModel):
     One kind of conversation, read as "source opens a connection to target".
     Each end is an OT system, a device, a virtual machine, a prefix or a zone,
     or, outside the plant, only a name (`source_external`, `target_external`).
+
+    `path` is the conduits the flow passes, in order from the source, as a
+    person confirmed them (see paths.py). The plugin suggests a path from the
+    conduits that exist, but never stores one nobody confirmed. Conduit IDs
+    are kept as a list, so the order is kept and a deleted conduit leaves a
+    path that visibly no longer fits instead of a silently shorter one.
     """
     source_type = _netbox_fk(
         'contenttypes.ContentType', models.PROTECT, related_name='+', limit_choices_to=flow_end_q,
@@ -347,10 +376,18 @@ class DataFlow(ContactsMixin, PrimaryModel):
     needed_for_production = models.BooleanField(
         verbose_name=_('needed for production'), default=False, help_text=_('Production stops without it.'),
     )
-    conduit = models.ForeignKey(
-        to=Conduit, on_delete=models.SET_NULL, related_name='data_flows', blank=True, null=True,
-        verbose_name=_('conduit'), help_text=_('Needed when the ends are in different zones.'),
+    via_type = _netbox_fk(
+        'contenttypes.ContentType', models.PROTECT, related_name='+', limit_choices_to=flow_via_q,
+        blank=True, null=True,
     )
+    via_id = models.PositiveBigIntegerField(blank=True, null=True)
+    via = GenericForeignKey(ct_field='via_type', fk_field='via_id')
+    path = ArrayField(
+        base_field=models.PositiveIntegerField(), blank=True, default=list, verbose_name=_('path'),
+        help_text=_('IDs of the conduits the flow passes, in order from the source.'),
+    )
+    path_confirmed = models.DateTimeField(verbose_name=_('path confirmed'), blank=True, null=True)
+    path_confirmed_by = models.CharField(verbose_name=_('path confirmed by'), max_length=150, blank=True)
     status = models.CharField(
         verbose_name=_('status'), max_length=20, choices=FlowStatusChoices, default=FlowStatusChoices.ACTIVE,
     )
@@ -369,7 +406,7 @@ class DataFlow(ContactsMixin, PrimaryModel):
 
     clone_fields = (
         'source_type', 'source_id', 'source_external', 'target_type', 'target_external', 'protocol', 'direction',
-        'purpose', 'needed_for_production', 'conduit', 'status', 'access_method', 'access_enabled',
+        'purpose', 'needed_for_production', 'via_type', 'via_id', 'status', 'access_method', 'access_enabled',
     )
 
     class Meta:
@@ -379,6 +416,7 @@ class DataFlow(ContactsMixin, PrimaryModel):
         indexes = (
             models.Index(fields=('source_type', 'source_id')),
             models.Index(fields=('target_type', 'target_id')),
+            models.Index(fields=('via_type', 'via_id')),
         )
 
     def __str__(self):
@@ -409,6 +447,20 @@ class DataFlow(ContactsMixin, PrimaryModel):
         return str(self.target) if self.target_type_id else self.target_external or '?'
 
     @property
+    def path_conduits(self):
+        """The conduits of the path in order; None stands for one that was deleted."""
+        if not self.path:
+            return []
+        found = Conduit.objects.select_related('zone_a', 'zone_b').in_bulk(self.path)
+        return [found.get(pk) for pk in self.path]
+
+    def confirm_path(self, conduits, user):
+        """Store `conduits` as the path a person (`user`) confirmed. An empty list clears it."""
+        self.path = [conduit.pk for conduit in conduits]
+        self.path_confirmed = timezone.now() if self.path else None
+        self.path_confirmed_by = (user.get_username() if user else '') if self.path else ''
+
+    @property
     def is_remote_access(self):
         return self.purpose == PurposeChoices.REMOTE_ACCESS
 
@@ -421,3 +473,13 @@ class DataFlow(ContactsMixin, PrimaryModel):
     @property
     def ports_display(self):
         return ', '.join(str(port) for port in self.ports)
+
+
+def with_flow_count(conduits):
+    """Conduits annotated with `flow_count`: the data flows, not retired, whose path passes each."""
+    from .choices import FlowStatusChoices
+
+    passing = DataFlow.objects.filter(path__contains=[models.OuterRef('pk')]).exclude(
+        status=FlowStatusChoices.RETIRED,
+    ).order_by().values(one=models.Value(1)).annotate(count=models.Count('pk')).values('count')
+    return conduits.annotate(flow_count=Coalesce(models.Subquery(passing), 0))

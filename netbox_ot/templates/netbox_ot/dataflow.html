@@ -30,7 +30,7 @@
         <tr><th scope="row">{% trans "Data moves" %}</th><td>{{ object.get_direction_display }}</td></tr>
         <tr><th scope="row">{% trans "Purpose" %}</th><td>{{ object.get_purpose_display }}</td></tr>
         <tr><th scope="row">{% trans "Needed for production" %}</th><td>{% checkmark object.needed_for_production %}</td></tr>
-        <tr><th scope="row">{% trans "Conduit" %}</th><td>{{ object.conduit|linkify|placeholder }}</td></tr>
+        <tr><th scope="row">{% trans "Via" %}</th><td>{{ object.via|linkify|placeholder }}</td></tr>
         <tr><th scope="row">{% trans "Status" %}</th><td>{% badge object.get_status_display bg_color=object.get_status_color %}</td></tr>
         <tr><th scope="row">{% trans "Description" %}</th><td>{{ object.description|placeholder }}</td></tr>
       </table>
@@ -40,6 +40,7 @@
     {% plugin_left_page object %}
   </div>
   <div class="col col-12 col-xl-6">
+    {% include 'netbox_ot/inc/path.html' %}
     {% if findings %}
       <div class="card">
         <h2 class="card-header">{% trans "Findings" %}</h2>

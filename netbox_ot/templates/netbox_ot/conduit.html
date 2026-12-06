@@ -32,13 +32,12 @@
     {% plugin_left_page object %}
   </div>
   <div class="col col-12 col-xl-6">
-    {% if wrong_count %}
-      <div class="alert alert-danger">
-        {% blocktrans trimmed count counter=wrong_count %}
-          {{ counter }} flow names this conduit but runs between other zones.
-        {% plural %}
-          {{ counter }} flows name this conduit but run between other zones.
-        {% endblocktrans %}
+    {% if findings %}
+      <div class="card">
+        <h2 class="card-header">{% trans "Findings" %}</h2>
+        <ul class="list-group list-group-flush">
+          {% for row in findings %}<li class="list-group-item">{% include 'netbox_ot/inc/finding.html' %}</li>{% endfor %}
+        </ul>
       </div>
     {% endif %}
     {% include 'inc/panels/custom_fields.html' %}
@@ -48,7 +47,7 @@
 <div class="row mb-3">
   <div class="col col-md-12">
     <div class="card">
-      <h2 class="card-header">{% trans "Data flows" %}</h2>
+      <h2 class="card-header">{% trans "Data flows passing" %}</h2>
       <div class="table-responsive">{% render_table flow_table 'inc/table.html' %}</div>
     </div>
     {% plugin_full_width_page object %}

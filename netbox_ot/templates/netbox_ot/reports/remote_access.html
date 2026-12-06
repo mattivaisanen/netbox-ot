@@ -20,7 +20,7 @@
       <tbody>
         {% for row in rows %}
           <tr>
-            <td>{{ row.flow|linkify }}{% if row.flow.conduit %}<div class="small text-secondary">{{ row.flow.conduit }}</div>{% endif %}</td>
+            <td>{{ row.flow|linkify }}{% if row.flow.path %}<div class="small text-secondary">{{ row.flow.path_conduits|join:" › " }}</div>{% endif %}</td>
             <td>{{ row.system|linkify|placeholder }}</td>
             <td>{{ row.flow.get_access_method_display|placeholder }}</td>
             <td>{% if row.flow.access_enabled %}{% badge row.flow.get_access_enabled_display bg_color=row.flow.get_access_enabled_color %}{% else %}{{ ''|placeholder }}{% endif %}</td>

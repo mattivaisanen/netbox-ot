@@ -15,7 +15,6 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 
 from django.contrib.contenttypes.models import ContentType
-from django.db.models import Count, Q
 
 from dcim.models import Device
 from virtualization.models import VirtualMachine
@@ -23,7 +22,7 @@ from virtualization.models import VirtualMachine
 from . import findings
 from .choices import FlowStatusChoices
 from .filtersets import flows_at_systems_q
-from .models import Conduit, DataFlow, OTSystem, Zone
+from .models import Conduit, DataFlow, OTSystem, Zone, with_flow_count
 from .zones import ZoneResolver, crossing
 
 
@@ -72,7 +71,7 @@ def system_flows(system):
     """Flows that start or end at the system or one of its members, not retired."""
     return DataFlow.objects.filter(flows_at_systems_q([system])).exclude(
         status=FlowStatusChoices.RETIRED,
-    ).select_related('conduit', 'target_address').prefetch_related('source', 'target')
+    ).select_related('target_address').prefetch_related('source', 'target', 'via')
 
 
 def system_topology(system, resolver=None):
@@ -115,8 +114,10 @@ def system_topology(system, resolver=None):
             group = groups.setdefault('outside', FlowGroup(None, outside=True))
         else:
             group = groups.setdefault(zone.pk if zone else None, FlowGroup(zone))
-        if flow.conduit and flow.conduit not in group.conduits:
-            group.conduits.append(flow.conduit)
+        # The conduits of its confirmed path, as the firewalls this group of flows depends on.
+        for conduit in resolver.route(flow).confirmed:
+            if conduit and conduit not in group.conduits:
+                group.conduits.append(conduit)
         group.boxes.append(FlowBox(flow, far, _summary(flow, source_ours, ours), state))
 
     same_zone = groups.pop(None, FlowGroup(None))
@@ -165,9 +166,7 @@ def zone_map(systems=None, resolver=None):
         frozenset((upper.zone.pk, lower.zone.pk)): upper for upper, lower in zip(bands, bands[1:])
     }
     skipping = []
-    conduits = Conduit.objects.select_related('zone_a', 'zone_b').prefetch_related('enforced_by').annotate(
-        flow_count=Count('data_flows', filter=~Q(data_flows__status=FlowStatusChoices.RETIRED)),
-    )
+    conduits = with_flow_count(Conduit.objects.select_related('zone_a', 'zone_b').prefetch_related('enforced_by'))
     for conduit in conduits:
         if band := neighbours.get(conduit.zone_ids):
             band.conduits_below.append(conduit)

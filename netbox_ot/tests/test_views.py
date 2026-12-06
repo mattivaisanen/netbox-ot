@@ -14,7 +14,7 @@ class PageTests(TestCase):
         self.plant = Plant()
         self.client.force_login(make_superuser())
         self.conduit = Conduit.objects.create(name='C1', zone_a=self.plant.cell, zone_b=self.plant.operations)
-        self.flow = flow(self.plant.server, self.plant.machine, conduit=self.conduit, ports=[4840])
+        self.flow = flow(self.plant.server, self.plant.machine, ports=[4840])
         flow(self.plant.gateway, self.plant.internet, protocol='ntp', purpose='time_sync')
         self.access = flow(
             None, self.plant.gateway, source_external='Vendor portal', protocol='openvpn', purpose='remote_access',
@@ -45,7 +45,7 @@ class PageTests(TestCase):
                      'report_findings'):
             self.assertPage(reverse(f'plugins:netbox_ot:{name}'))
         response = self.assertPage(reverse('plugins:netbox_ot:report_crossings'))
-        self.assertContains(response, 'Zone crossing without conduit')
+        self.assertContains(response, 'No route')
         audit = reverse('plugins:netbox_ot:report_audit')
         self.assertPage(f'{audit}?site_id={self.plant.site.pk}')
         response = self.client.get(f'{audit}?site_id={self.plant.site.pk}&format=zip')
@@ -65,6 +65,14 @@ class PageTests(TestCase):
         system.refresh_from_db()
         self.assertEqual(system.internal_network.name, 'M2-internal')
         self.assertTrue(self.plant.cell.prefixes.filter(vrf=system.internal_network).exists())
+
+    def test_confirm_suggested_path(self):
+        self.assertContains(self.assertPage(self.flow.get_absolute_url()), 'Confirm path')
+        self.client.post(reverse('plugins:netbox_ot:dataflow_confirm_path', kwargs={'pk': self.flow.pk}))
+        self.flow.refresh_from_db()
+        self.assertEqual(self.flow.path, [self.conduit.pk])
+        self.assertEqual(self.flow.path_confirmed_by, 'admin')
+        self.assertPage(self.conduit.get_absolute_url())
 
     def test_add_flow_form_takes_source_from_link(self):
         ct = ContentType.objects.get_for_model(OTSystem)

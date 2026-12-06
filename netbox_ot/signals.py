@@ -4,7 +4,8 @@ Signal receivers, connected from ready():
 - after migrate, make the plugin's contact roles (settings.CONTACT_ROLES);
 - when a device, VM or prefix is deleted, delete the data flows that start or
   end at it (a flow without an end means nothing). Flows at OT systems and
-  zones go through GenericRelation, which Django deletes by itself;
+  zones go through GenericRelation, which Django deletes by itself. Flows
+  that only passed through a deleted device or VM (their via) lose the via;
 - tell netbox_ot.public.links_changed listeners when flows or memberships
   change.
 """
@@ -35,9 +36,13 @@ def delete_flows_at(sender, instance, **kwargs):
     flows = DataFlow.objects.filter(
         Q(source_type=content_type, source_id=instance.pk) | Q(target_type=content_type, target_id=instance.pk)
     )
-    # One by one, so each deletion is in the change log.
+    # One by one, so each change is in the change log.
     for flow in flows:
         flow.delete()
+    for flow in DataFlow.objects.filter(via_type=content_type, via_id=instance.pk):
+        flow.snapshot()
+        flow.via_type, flow.via_id = None, None
+        flow.save()
 
 
 def announce(sender, **kwargs):

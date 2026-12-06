@@ -13,6 +13,11 @@ New:
   OT systems, devices, virtual machines, prefixes and zones. An end outside
   the plant is given by name only and belongs to the zones marked
   "outside the plant".
+- Each data flow has a path: the conduits it passes, in order. The plugin
+  suggests it from the conduits that exist and **Confirm path** stores it;
+  a confirmed path that stops fitting shows as a finding again. A flow can
+  pass **via** a proxy or jump host. Findings warn when a conduit skips the
+  DMZ and when a flow passes the DMZ without stopping.
 - Remote access as data flows with the remote access purpose, with method,
   how access is switched on, procedure and users.
 - **Create internal network** on a system: makes the VRF and prefix for a

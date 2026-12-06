@@ -12,6 +12,11 @@ from .models import Conduit, DataFlow, OTSystem, Protocol, SystemKind, Zone
 # A data flow end: its NetBox object, or the name of an end outside the plant.
 SOURCE = '{% if record.source %}{{ record.source|linkify }}{% else %}{{ record.source_external }}{% endif %}'
 TARGET = '{% if record.target %}{{ record.target|linkify }}{% else %}{{ record.target_external }}{% endif %}'
+# The confirmed path, conduit by conduit; a deleted conduit shows as a dash.
+PATH = (
+    '{% for conduit in record.path_conduits %}{{ conduit|linkify|placeholder }}{% if not forloop.last %} › {% endif %}'
+    '{% empty %}{{ ""|placeholder }}{% endfor %}'
+)
 
 
 class SystemKindTable(OrganizationalModelTable):
@@ -85,7 +90,7 @@ class ConduitTable(PrimaryModelTable):
     zone_b = tables.Column(linkify=True, verbose_name=_('Zone B'))
     enforced_by = columns.ManyToManyColumn(linkify_item=True, verbose_name=_('Enforced by'))
     flow_count = columns.LinkedCountColumn(
-        viewname='plugins:netbox_ot:dataflow_list', url_params={'conduit_id': 'pk'}, verbose_name=_('Flows'),
+        viewname='plugins:netbox_ot:dataflow_list', url_params={'conduit_id': 'pk'}, verbose_name=_('Flows passing'),
         accessor='flow_count',
     )
     tags = columns.TagColumn(url_name='plugins:netbox_ot:conduit_list')
@@ -109,7 +114,8 @@ class DataFlowTable(PrimaryModelTable):
     direction = columns.ChoiceFieldColumn(verbose_name=_('Data moves'))
     purpose = columns.ChoiceFieldColumn(verbose_name=_('Purpose'))
     needed_for_production = columns.BooleanColumn(verbose_name=_('Needed'))
-    conduit = tables.Column(linkify=True, verbose_name=_('Conduit'))
+    via = tables.Column(linkify=True, orderable=False, verbose_name=_('Via'))
+    path = tables.TemplateColumn(template_code=PATH, orderable=False, verbose_name=_('Path'))
     status = columns.ChoiceFieldColumn(verbose_name=_('Status'))
     access_method = columns.ChoiceFieldColumn(verbose_name=_('Access method'))
     access_enabled = columns.ChoiceFieldColumn(verbose_name=_('Access enabled'))
@@ -119,14 +125,14 @@ class DataFlowTable(PrimaryModelTable):
         model = DataFlow
         fields = (
             'pk', 'id', 'source', 'target', 'target_address', 'protocol', 'ports', 'direction', 'purpose',
-            'needed_for_production', 'conduit', 'status', 'access_method', 'access_enabled', 'description', 'tags',
+            'needed_for_production', 'via', 'path', 'status', 'access_method', 'access_enabled', 'description', 'tags',
             'created', 'last_updated',
         )
-        default_columns = ('pk', 'id', 'source', 'target', 'protocol', 'ports', 'purpose', 'conduit')
+        default_columns = ('pk', 'id', 'source', 'target', 'protocol', 'ports', 'purpose', 'path')
 
 
 class RemoteAccessTable(DataFlowTable):
     """Data flows whose purpose is remote access, with how each is switched on."""
 
     class Meta(DataFlowTable.Meta):
-        default_columns = ('pk', 'id', 'source', 'target', 'access_method', 'access_enabled', 'conduit')
+        default_columns = ('pk', 'id', 'source', 'target', 'access_method', 'access_enabled', 'via')

@@ -5,8 +5,14 @@ should look at. The plugin only warns; it never refuses to save.
 Each finding has a fixed key, so scripts and saved filters keep working; a
 key is never renamed.
 
-    ot.flow_without_conduit   a data flow leaves its zone and names no conduit
-    ot.conduit_mismatch       a data flow's conduit doesn't join its two zones
+    ot.flow_without_conduit   a data flow leaves its zone and no conduits lead
+                              to its target (no route)
+    ot.conduit_mismatch       a data flow's path is not confirmed, or the
+                              confirmed path no longer leads to its target
+    ot.passes_dmz             a data flow's path goes through the DMZ without
+                              stopping there (no via in the DMZ)
+    ot.conduit_skips_level    a conduit joins the plant floor (levels 0 to 3)
+                              straight to a level above the DMZ
     ot.vendor_support_ended   an OT system's vendor support has ended
     ot.knowledge_name_only    an OT system is documented by name only
     ot.no_owner               an OT system has no System owner contact
@@ -21,11 +27,14 @@ from tenancy.models import ContactAssignment
 
 from . import settings
 from .choices import FlowStatusChoices, KnowledgeChoices, VendorSupportChoices
-from .models import DataFlow, OTSystem
-from .zones import ZoneResolver, conduit_fits, crossing
+from .models import Conduit, DataFlow, OTSystem
+from .paths import passed_dmz, skips_level
+from .zones import ZoneResolver
 
 FLOW_WITHOUT_CONDUIT = 'ot.flow_without_conduit'
 CONDUIT_MISMATCH = 'ot.conduit_mismatch'
+PASSES_DMZ = 'ot.passes_dmz'
+CONDUIT_SKIPS_LEVEL = 'ot.conduit_skips_level'
 VENDOR_SUPPORT_ENDED = 'ot.vendor_support_ended'
 KNOWLEDGE_NAME_ONLY = 'ot.knowledge_name_only'
 NO_OWNER = 'ot.no_owner'
@@ -47,6 +56,34 @@ def _zone_names(zones):
     return ', '.join(sorted(str(zone) for zone in zones))
 
 
+def _path_text(conduits):
+    return ' › '.join(str(conduit) for conduit in conduits)
+
+
+def flow_findings(route):
+    """(key, detail) for each finding of one flow's paths.Route."""
+    found = []
+    if route.needed and not (route.is_confirmed and route.fits):
+        source, target = _zone_names(route.waypoints[0]), _zone_names(route.waypoints[-1])
+        if route.is_confirmed:
+            found.append((CONDUIT_MISMATCH, _('The confirmed path no longer leads from {source} to {target}.').format(
+                source=source, target=target,
+            )))
+        elif route.suggestion is not None:
+            found.append((CONDUIT_MISMATCH, _('Suggested, not confirmed: {path}').format(
+                path=_path_text(route.suggestion),
+            )))
+        else:
+            found.append((FLOW_WITHOUT_CONDUIT, _('No conduits lead from {source} to {target}.').format(
+                source=source, target=target,
+            )))
+    if dmz := passed_dmz(route.legs()):
+        found.append((PASSES_DMZ, _('Through {zones} without stopping. Set Via to a proxy or jump host there.').format(
+            zones=_zone_names(set(dmz)),
+        )))
+    return found
+
+
 def check_flows(flows=None, resolver=None):
     """
     (flow, key, detail) for every flow finding. `flows` defaults to all
@@ -54,19 +91,12 @@ def check_flows(flows=None, resolver=None):
     """
     if flows is None:
         flows = DataFlow.objects.exclude(status=FlowStatusChoices.RETIRED)
-    flows = list(flows.select_related('conduit', 'target_address').prefetch_related('source', 'target'))
+    flows = list(flows.select_related('target_address').prefetch_related('source', 'target', 'via'))
     resolver = resolver or ZoneResolver()
     resolver.prime_flows(flows)
     for flow in flows:
-        source, target = resolver.flow_zones(flow)
-        if flow.conduit_id is None:
-            if crossing(source, target):
-                yield flow, FLOW_WITHOUT_CONDUIT, f'{_zone_names(source)} › {_zone_names(target)}'
-        elif source and target and not conduit_fits(flow.conduit, source, target):
-            yield flow, CONDUIT_MISMATCH, (
-                f'{flow.conduit} joins {flow.conduit.zone_a} and {flow.conduit.zone_b}, '
-                f'the flow goes {_zone_names(source)} › {_zone_names(target)}'
-            )
+        for key, detail in flow_findings(resolver.route(flow)):
+            yield flow, key, detail
 
 
 def _flows_with(key):
@@ -83,20 +113,38 @@ def systems_without_owner(queryset=None):
     return queryset.exclude(pk__in=owners)
 
 
+def conduits_skipping_level():
+    return [
+        (conduit, f'{conduit.zone_a} ({conduit.zone_a.get_level_display()}) ↔ '
+                  f'{conduit.zone_b} ({conduit.zone_b.get_level_display()})')
+        for conduit in Conduit.objects.select_related('zone_a', 'zone_b') if skips_level(conduit)
+    ]
+
+
 def _systems(**filters):
     return [(system, '') for system in OTSystem.objects.filter(**filters)]
 
 
 FINDINGS = (
     Finding(
-        FLOW_WITHOUT_CONDUIT, _('Zone crossing without conduit'), DataFlow,
-        _('A data flow whose ends are in different zones names no conduit.'),
+        FLOW_WITHOUT_CONDUIT, _('No route'), DataFlow,
+        _('A data flow leaves its zone, and no conduits lead to its target.'),
         lambda: _flows_with(FLOW_WITHOUT_CONDUIT),
     ),
     Finding(
-        CONDUIT_MISMATCH, _('Wrong conduit'), DataFlow,
-        _("A data flow's conduit does not join the zones of its two ends."),
+        CONDUIT_MISMATCH, _('Path not confirmed'), DataFlow,
+        _('Nobody has confirmed the conduits a data flow passes, or the confirmed path no longer leads to its target.'),
         lambda: _flows_with(CONDUIT_MISMATCH),
+    ),
+    Finding(
+        PASSES_DMZ, _('Passes the DMZ without stopping'), DataFlow,
+        _('Traffic between the plant and IT should end in the DMZ, at a proxy or jump host (the via).'),
+        lambda: _flows_with(PASSES_DMZ),
+    ),
+    Finding(
+        CONDUIT_SKIPS_LEVEL, _('Conduit skips a level'), Conduit,
+        _('A conduit joins the plant floor (levels 0 to 3) straight to a level above the DMZ.'),
+        conduits_skipping_level,
     ),
     Finding(
         VENDOR_SUPPORT_ENDED, _('Vendor support ended'), OTSystem,
@@ -154,7 +202,7 @@ def all_findings(keys=None):
     """Every finding of the given keys (default: all), as OpenFinding rows."""
     wanted = [finding for finding in FINDINGS if keys is None or finding.key in keys]
     rows = []
-    # Both flow findings come from one pass over the flows.
+    # All flow findings come from one pass over the flows.
     if any(finding.model is DataFlow for finding in wanted):
         rows.extend(row for row in check_flows() if keys is None or row[1] in keys)
     for finding in wanted:

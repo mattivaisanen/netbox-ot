@@ -61,9 +61,15 @@ zone of its own fall into the zone of the containing prefix in the same VRF.
 A device is in the zones of its IP addresses, and a system in the zones of
 its members.
 
-A **conduit** is the allowed path between two zones. It points at the
+Zones are places, conduits are doors, flows are journeys. A **conduit** is
+one firewall crossing between two neighbouring zones. It points at the
 firewall that enforces it and says where the rule set is. It does not hold
-the rules.
+the rules. A flow may pass several conduits: a PLC in a cell reaching the
+internet passes the cell firewall, the core firewall and the edge firewall.
+
+A conduit that joins the plant floor (levels 0 to 3) straight to level 4,
+level 5 or the outside skips the DMZ. It is shown as the finding **Conduit
+skips a level**.
 
 ## Data flows
 
@@ -82,11 +88,32 @@ which one (remote access to one HMI, a NAT target).
 connection. **Needed for production** marks flows production stops without;
 other plugins can read those as dependencies.
 
-When the two ends are in different zones, set the **conduit**. The plugin
-never refuses a flow, but lists every flow that crosses zones without a
-conduit, or with a conduit between other zones, under
-**OT → Zone Crossings**. That list is the plant's list of undocumented
-holes.
+### Path
+
+When the two ends are in different zones, the flow's page shows its
+**Path**: the zones and conduits it passes, in order.
+
+- **Suggested**: the plugin found the shortest way through the conduits
+  that exist. Nobody has vouched for it yet, so it is a finding (**Path not
+  confirmed**) until someone clicks **Confirm path**.
+- **Confirmed**: someone looked and agreed. The page says when and who.
+- **No route**: no conduits lead from the source's zone to the target's.
+  **Add conduit** opens the conduit form with the zones filled in.
+- **No longer fits**: a conduit on the confirmed path was deleted or moved
+  to other zones, or an end moved to another zone. Confirm the new
+  suggestion or edit the path.
+
+**Edit path** lets you pick the conduits by hand, in any order; the plugin
+puts them in order from the source. A conduit's page lists every flow that
+passes it, which is what a firewall owner reviews.
+
+**Via** is a device or virtual machine the connection ends at on the way,
+such as a proxy or jump host in the DMZ. The path then runs from the source
+to the via, then from the via to the target. A flow whose path goes
+through the DMZ without a via there is shown as **Passes the DMZ without
+stopping**: traffic between the plant and IT should end in the DMZ.
+
+The plugin never refuses a flow; these are warnings.
 
 ## Remote access
 
@@ -96,8 +123,7 @@ reaches. Its **Remote access** fields say how: the method, how it is
 switched on (always on, on request, key switch, disabled) and the procedure.
 Its users are contacts on the flow (Vendor support, Remote user). **Add
 remote access** on a system's Remote access tab starts one with the system
-as target. A remote access flow that crosses zones without a conduit shows
-up in the same report as any other flow.
+as target. Its path is checked like any other flow's.
 
 ## Reports
 

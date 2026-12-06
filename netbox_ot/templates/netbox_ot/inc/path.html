@@ -1,0 +1,62 @@
+{% load helpers i18n %}
+{% comment %}
+The conduits a data flow passes: confirmed by a person, or suggested by the
+plugin and waiting for confirmation. See paths.py.
+{% endcomment %}
+<div class="card">
+  <h2 class="card-header">
+    {% trans "Path" %}
+    {% if not route.needed %}
+    {% elif route.is_confirmed and route.fits %}<span class="badge text-bg-green ms-1">{% trans "Confirmed" %}</span>
+    {% elif route.is_confirmed %}<span class="badge text-bg-red ms-1">{% trans "No longer fits" %}</span>
+    {% elif route.suggestion is not None %}<span class="badge text-bg-orange ms-1">{% trans "Suggested" %}</span>
+    {% else %}<span class="badge text-bg-red ms-1">{% trans "No route" %}</span>{% endif %}
+  </h2>
+  {% if not route.waypoints.0 or not route.waypoints|last %}
+    <div class="card-body text-muted">{% trans "An end has no zone yet, so the path can't be worked out. Put its prefix in a zone." %}</div>
+  {% elif not route.needed %}
+    <div class="card-body text-muted">{% trans "Both ends are in the same zone: the flow passes no conduit." %}</div>
+  {% elif steps %}
+    <ul class="list-group list-group-flush">
+      {% for step in steps %}
+        {% if step.zone %}
+          <li class="list-group-item">
+            <i class="mdi mdi-map-marker-outline" aria-hidden="true"></i> {{ step.zone|linkify }}
+            {% if step.zone.level %}<span class="text-secondary small">{{ step.zone.get_level_display }}</span>{% endif %}
+          </li>
+        {% elif step.conduit %}
+          <li class="list-group-item ps-5">
+            <i class="mdi mdi-wall-fire" aria-hidden="true"></i> {{ step.conduit|linkify }}
+            <span class="text-secondary small">{% for device in step.conduit.enforced_by.all %}{{ device }}{% if not forloop.last %}, {% endif %}{% endfor %}</span>
+          </li>
+        {% else %}
+          <li class="list-group-item ps-5">
+            <i class="mdi mdi-swap-horizontal" aria-hidden="true"></i> {% trans "Via" %} {{ step.via|linkify }}
+          </li>
+        {% endif %}
+      {% endfor %}
+    </ul>
+  {% else %}
+    <div class="card-body text-muted">{% trans "No conduits lead from the source's zone to the target's. Add the missing conduit, or check the zones." %}</div>
+  {% endif %}
+  {% if route.needed %}
+    <div class="card-footer d-flex flex-wrap gap-2 align-items-center">
+      {% if route.is_confirmed and route.fits %}
+        <span class="text-secondary small me-auto">
+          {% trans "Confirmed" %} {{ object.path_confirmed|isodate }}{% if object.path_confirmed_by %} · {{ object.path_confirmed_by }}{% endif %}
+        </span>
+      {% elif route.suggestion is not None and perms.netbox_ot.change_dataflow %}
+        <form method="post" action="{% url 'plugins:netbox_ot:dataflow_confirm_path' pk=object.pk %}" class="me-auto">
+          {% csrf_token %}
+          <button type="submit" class="btn btn-sm btn-primary"><i class="mdi mdi-check" aria-hidden="true"></i> {% trans "Confirm path" %}</button>
+        </form>
+      {% endif %}
+      {% if add_conduit_url and perms.netbox_ot.add_conduit %}
+        <a href="{{ add_conduit_url }}" class="btn btn-sm btn-primary"><i class="mdi mdi-plus-thick" aria-hidden="true"></i> {% trans "Add conduit" %}</a>
+      {% endif %}
+      {% if perms.netbox_ot.change_dataflow %}
+        <a href="{% url 'plugins:netbox_ot:dataflow_edit' pk=object.pk %}?return_url={{ object.get_absolute_url }}" class="btn btn-sm btn-outline-secondary">{% trans "Edit path" %}</a>
+      {% endif %}
+    </div>
+  {% endif %}
+</div>

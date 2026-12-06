@@ -17,7 +17,7 @@ import zipfile
 from collections import defaultdict
 
 from django.contrib.contenttypes.models import ContentType
-from django.db.models import Count, Q
+from django.db.models import Q
 from django.http import HttpResponse, HttpResponseForbidden
 from django.shortcuts import render
 from django.urls import reverse
@@ -33,7 +33,7 @@ from utilities.views import ConditionalLoginRequiredMixin
 from . import findings, public, settings, topology
 from .choices import FlowStatusChoices, KnowledgeChoices, PurposeChoices, VendorSupportChoices
 from .filtersets import flows_at_systems_q
-from .models import Conduit, DataFlow, OTSystem, Zone
+from .models import Conduit, DataFlow, OTSystem, Zone, with_flow_count
 from .zones import ZoneResolver, crossing
 
 
@@ -77,6 +77,11 @@ def visible(rows, user):
     for model in {type(row.object) for row in rows}:
         allowed[model] = set(model.objects.restrict(user, 'view').values_list('pk', flat=True))
     return [row for row in rows if row.object.pk in allowed[type(row.object)]]
+
+
+def path_text(flow):
+    """A flow's confirmed path as text, for CSV files."""
+    return ' › '.join(str(conduit or '?') for conduit in flow.path_conduits)
 
 
 def add_conduit_url(row, resolver):
@@ -162,7 +167,7 @@ def system_of_end(obj):
 
 def remote_access_rows(flows):
     """Each remote access flow with the system it reaches and its users (contacts)."""
-    flows = list(flows.select_related('conduit').prefetch_related('source', 'target'))
+    flows = list(flows.prefetch_related('source', 'target'))
     users = defaultdict(list)
     assignments = ContactAssignment.objects.filter(
         object_type=ContentType.objects.get_for_model(DataFlow), object_id__in=[flow.pk for flow in flows],
@@ -189,9 +194,9 @@ class RemoteAccessReportView(ReportView):
         return {'rows': remote_access_rows(flows)}
 
     def csv_rows(self, request, context):
-        return 'ot-remote-access.csv', ['Data flow', 'System', 'Method', 'Enabled', 'Conduit', 'Users'], [
+        return 'ot-remote-access.csv', ['Data flow', 'System', 'Method', 'Enabled', 'Path', 'Users'], [
             [row['flow'], row['system'] or '', row['flow'].get_access_method_display(),
-             row['flow'].get_access_enabled_display(), row['flow'].conduit or '',
+             row['flow'].get_access_enabled_display(), path_text(row['flow']),
              ', '.join(f'{c.contact} ({c.role})' for c in row['contacts'])]
             for row in context['rows']
         ]
@@ -212,9 +217,7 @@ def conduit_rows(queryset):
         for a in source:
             for b in target:
                 crossings[frozenset((a.pk, b.pk))] += 1
-    conduits = queryset.select_related('zone_a', 'zone_b').prefetch_related('enforced_by').annotate(
-        flow_count=Count('data_flows', filter=~Q(data_flows__status=FlowStatusChoices.RETIRED)),
-    )
+    conduits = with_flow_count(queryset.select_related('zone_a', 'zone_b').prefetch_related('enforced_by'))
     return [{'conduit': conduit, 'missing': crossings.get(conduit.zone_ids, 0)} for conduit in conduits]
 
 
@@ -348,7 +351,7 @@ class AuditView(ReportView):
 
         # Flows crossing zones, at least one end in scope, with their conduit and finding.
         flows = DataFlow.objects.restrict(request.user, 'view').exclude(status=FlowStatusChoices.RETIRED)
-        flows = list(flows.select_related('conduit', 'target_address').prefetch_related('source', 'target'))
+        flows = list(flows.select_related('target_address').prefetch_related('source', 'target', 'via'))
         resolver.prime_flows(flows)
         flagged = {(flow.pk, key) for flow, key, _detail in findings.check_flows(
             DataFlow.objects.filter(pk__in=[f.pk for f in flows]), resolver,
@@ -400,9 +403,9 @@ class AuditView(ReportView):
                  row['system'].get_vendor_support_display(), row['owner'] or '']
                 for row in context['systems']
             ]),
-            'zone_crossings.csv': (['Flow', 'From zones', 'To zones', 'Conduit', 'Finding'], [
+            'zone_crossings.csv': (['Flow', 'From zones', 'To zones', 'Path', 'Finding'], [
                 [row['flow'], ', '.join(map(str, row['source_zones'])), ', '.join(map(str, row['target_zones'])),
-                 row['flow'].conduit or '', row['finding']]
+                 path_text(row['flow']), row['finding']]
                 for row in context['crossings']
             ]),
             'remote_access.csv': (['Data flow', 'System', 'Method', 'Enabled', 'Users'], [

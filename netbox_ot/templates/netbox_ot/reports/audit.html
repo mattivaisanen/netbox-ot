@@ -80,14 +80,14 @@
     <h2 class="card-header">{% trans "Data flows crossing zones" %}</h2>
     <div class="table-responsive">
       <table class="table table-hover">
-        <thead><tr><th>{% trans "Data flow" %}</th><th>{% trans "From" %}</th><th>{% trans "To" %}</th><th>{% trans "Conduit" %}</th><th>{% trans "Finding" %}</th></tr></thead>
+        <thead><tr><th>{% trans "Data flow" %}</th><th>{% trans "From" %}</th><th>{% trans "To" %}</th><th>{% trans "Path" %}</th><th>{% trans "Finding" %}</th></tr></thead>
         <tbody>
           {% for row in crossings %}
             <tr>
               <td>{{ row.flow|linkify }}</td>
               <td>{{ row.source_zones|join:", " }}</td>
               <td>{{ row.target_zones|join:", " }}</td>
-              <td>{{ row.flow.conduit|linkify|placeholder }}</td>
+              <td>{% for conduit in row.flow.path_conduits %}{{ conduit|linkify|placeholder }}{% if not forloop.last %} › {% endif %}{% empty %}{{ ''|placeholder }}{% endfor %}</td>
               <td>
                 {% if row.finding %}<span class="badge text-bg-red">{{ row.finding }}</span>{% endif %}
               </td>

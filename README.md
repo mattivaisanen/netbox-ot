@@ -11,8 +11,8 @@ It answers the questions asked when a machine stops or an auditor calls:
   contacts. A system can be recorded with nothing but its name and added to
   later.
 - **Which networks can reach the shop floor?** Zones and conduits in the
-  IEC 62443 sense, data flows between systems, and a list of every flow that
-  crosses zones without a conduit.
+  IEC 62443 sense, data flows between systems, and for each flow the
+  firewalls it passes, confirmed by a person.
 - **How does the vendor get in?** Every way in from outside, with
   how it is switched on and who uses it.
 
@@ -26,11 +26,17 @@ It answers the questions asked when a machine stops or an auditor calls:
   responsible, Production responsible, Vendor support).
 - **Zones** made of prefixes. A device's zone follows from its IP
   addresses, so moving it to another subnet moves it to another zone.
-- **Conduits**: the allowed path between two zones and the firewall that
-  enforces it.
+- **Conduits**: one firewall crossing between two neighbouring zones, and
+  the firewall that enforces it.
 - **Data flows**: who opens a connection to whom, protocol, ports, purpose,
-  whether production needs it, and its conduit. An end outside the plant,
-  such as a vendor's cloud service, is just a name.
+  and whether production needs it. An end outside the plant, such as a
+  vendor's cloud service, is just a name.
+- **Paths**: the conduits a flow passes, in order. The plugin suggests the
+  path from the conduits that exist and a person confirms it with one
+  click; nothing is assumed silently. A flow can also pass **via** a proxy
+  or jump host. Two Purdue checks warn when a conduit joins the plant floor
+  straight to a level above the DMZ, and when a flow goes through the DMZ
+  without stopping there.
 - **Remote access** is a data flow with that purpose: it also records the
   method, how access is switched on, the procedure and its users.
 - **Create internal network**: the VRF and prefix for a machine's own LAN in

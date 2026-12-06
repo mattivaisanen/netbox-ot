@@ -1,4 +1,5 @@
 from django.contrib.contenttypes.models import ContentType
+from django.utils import timezone
 from rest_framework import serializers
 
 from dcim.api.serializers import DeviceSerializer, LocationSerializer, ManufacturerSerializer, SiteSerializer
@@ -24,7 +25,7 @@ from ..choices import (
     VendorSupportChoices,
     ZoneLevelChoices,
 )
-from ..models import Conduit, DataFlow, OTSystem, Protocol, SystemKind, Zone, flow_end_q
+from ..models import Conduit, DataFlow, OTSystem, Protocol, SystemKind, Zone, flow_end_q, flow_via_q
 
 
 class SystemKindSerializer(NetBoxModelSerializer):
@@ -132,7 +133,10 @@ class DataFlowSerializer(NetBoxModelSerializer):
     protocol = ProtocolSerializer(nested=True)
     direction = ChoiceField(choices=DirectionChoices, required=False)
     purpose = ChoiceField(choices=PurposeChoices)
-    conduit = ConduitSerializer(nested=True, required=False, allow_null=True)
+    via_type = ContentTypeField(
+        queryset=ContentType.objects.filter(flow_via_q()), required=False, allow_null=True,
+    )
+    via = GFKSerializerField(read_only=True)
     status = ChoiceField(choices=FlowStatusChoices, required=False)
     access_method = ChoiceField(choices=AccessMethodChoices, required=False, allow_blank=True)
     access_enabled = ChoiceField(choices=AccessEnabledChoices, required=False, allow_blank=True)
@@ -143,7 +147,29 @@ class DataFlowSerializer(NetBoxModelSerializer):
             'id', 'url', 'display_url', 'display', 'source_type', 'source_id', 'source', 'source_external',
             'target_type', 'target_id', 'target', 'target_external', 'target_address', 'protocol', 'ports',
             'direction', 'purpose', 'needed_for_production', 'access_method', 'access_enabled', 'procedure',
-            'conduit', 'status', 'description', 'owner', 'comments', 'tags', 'custom_fields', 'created',
-            'last_updated',
+            'via_type', 'via_id', 'via', 'path', 'path_confirmed', 'path_confirmed_by', 'status', 'description',
+            'owner', 'comments', 'tags', 'custom_fields', 'created', 'last_updated',
         )
+        read_only_fields = ('path_confirmed', 'path_confirmed_by')
         brief_fields = ('id', 'url', 'display', 'protocol', 'description')
+
+    def validate_path(self, value):
+        missing = set(value) - set(Conduit.objects.filter(pk__in=value).values_list('pk', flat=True))
+        if missing:
+            raise serializers.ValidationError(f'No such conduit: {", ".join(map(str, sorted(missing)))}')
+        return value
+
+    def _confirm(self, validated_data):
+        # A path written through the API counts as confirmed by the caller, in the order given.
+        if 'path' in validated_data:
+            path = validated_data['path']
+            request = self.context.get('request')
+            validated_data['path_confirmed'] = timezone.now() if path else None
+            validated_data['path_confirmed_by'] = request.user.get_username() if path and request else ''
+        return validated_data
+
+    def create(self, validated_data):
+        return super().create(self._confirm(validated_data))
+
+    def update(self, instance, validated_data):
+        return super().update(instance, self._confirm(validated_data))

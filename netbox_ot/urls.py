@@ -18,6 +18,7 @@ urlpatterns = [
     path('conduits/<int:pk>/', include(get_model_urls('netbox_ot', 'conduit'))),
     path('data-flows/', include(get_model_urls('netbox_ot', 'dataflow', detail=False))),
     path('data-flows/<int:pk>/', include(get_model_urls('netbox_ot', 'dataflow'))),
+    path('data-flows/<int:pk>/confirm-path/', views.DataFlowConfirmPathView.as_view(), name='dataflow_confirm_path'),
 
     path('topology/', reports.TopologyView.as_view(), name='topology'),
     path('reports/zone-crossings/', reports.CrossingsReportView.as_view(), name='report_crossings'),

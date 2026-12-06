@@ -4,6 +4,7 @@ from django.utils.translation import gettext_lazy as _
 
 from dcim.models import Device, Location, Manufacturer, Site
 from ipam.models import VRF, IPAddress, Prefix
+from netbox.context import current_request
 from netbox.forms import (
     OrganizationalModelBulkEditForm,
     OrganizationalModelFilterSetForm,
@@ -34,6 +35,7 @@ from utilities.forms.rendering import FieldSet
 from utilities.forms.widgets import BulkEditNullBooleanSelect
 from virtualization.models import VirtualMachine
 
+from . import paths
 from .choices import (
     AccessEnabledChoices,
     AccessMethodChoices,
@@ -46,13 +48,22 @@ from .choices import (
     VendorSupportChoices,
     ZoneLevelChoices,
 )
-from .models import Conduit, DataFlow, OTSystem, Protocol, SystemKind, Zone, flow_end_q
+from .models import Conduit, DataFlow, OTSystem, Protocol, SystemKind, Zone, flow_end_q, flow_via_q
 
 MARKDOWN_HELP = _('<a href="https://docs.netbox.dev/en/stable/reference/markdown/" target="_blank">Markdown</a>')
 
 
 def flow_end_types():
     return ContentType.objects.filter(flow_end_q()).order_by('app_label', 'model')
+
+
+def flow_via_types():
+    return ContentType.objects.filter(flow_via_q()).order_by('app_label', 'model')
+
+
+def _current_user():
+    request = current_request.get()
+    return request.user if request is not None else None
 
 
 def _in_use_by_other(field, model_ids, through_queryset, system):
@@ -449,9 +460,17 @@ class DataFlowForm(GenericObjectFormMixin, PrimaryModelForm):
             'Comma-separated, such as 4840 or 1194,443. With TCP (other) or UDP (other), the application\'s own port.'
         ),
     )
-    conduit = DynamicModelChoiceField(
-        label=_('Conduit'), queryset=Conduit.objects.all(), required=False,
-        help_text=_('Needed when the ends are in different zones.'),
+    via = GenericObjectChoiceField(
+        label=_('Via'), content_type_queryset=flow_via_types(), selector=True, hx_target_id='path',
+        required=False,
+        help_text=_('A proxy or jump host the connection ends at on the way, such as one in the DMZ.'),
+    )
+    path = DynamicModelMultipleChoiceField(
+        label=_('Path'), queryset=Conduit.objects.all(), required=False,
+        help_text=_(
+            'The conduits the flow passes, in any order. Leave empty and confirm the suggested path on the '
+            "flow's page instead."
+        ),
     )
     procedure = forms.CharField(
         label=_('Procedure'), required=False, widget=forms.Textarea(attrs={'rows': 4}),
@@ -464,16 +483,32 @@ class DataFlowForm(GenericObjectFormMixin, PrimaryModelForm):
         FieldSet('target', 'target_external', 'target_address', name=_('Target'), html_id='target'),
         FieldSet('protocol', 'ports', 'direction', 'purpose', 'needed_for_production', name=_('Conversation')),
         FieldSet('access_method', 'access_enabled', 'procedure', name=_('Remote access')),
-        FieldSet('conduit', 'status', 'description', 'tags', name=_('Details')),
+        FieldSet('via', 'path', name=_('Path'), html_id='path'),
+        FieldSet('status', 'description', 'tags', name=_('Details')),
     )
 
     class Meta:
         model = DataFlow
         fields = (
             'source_external', 'target_external', 'target_address', 'protocol', 'ports', 'direction', 'purpose',
-            'needed_for_production', 'access_method', 'access_enabled', 'procedure', 'conduit', 'status',
+            'needed_for_production', 'access_method', 'access_enabled', 'procedure', 'status',
             'description', 'owner', 'comments', 'tags',
         )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if self.instance.pk and 'path' not in self.initial:
+            # Conduits deleted since are left out.
+            self.initial['path'] = list(Conduit.objects.filter(pk__in=self.instance.path).values_list('pk', flat=True))
+
+    def save(self, *args, **kwargs):
+        # Conduits picked by hand count as a confirmed path, put in order from the source.
+        if 'path' in self.changed_data:
+            from .zones import ZoneResolver
+
+            waypoints = ZoneResolver().flow_waypoints(self.instance)
+            self.instance.confirm_path(paths.in_order(self.cleaned_data['path'], waypoints), _current_user())
+        return super().save(*args, **kwargs)
 
 
 class DataFlowBulkEditForm(PrimaryModelBulkEditForm):
@@ -483,7 +518,6 @@ class DataFlowBulkEditForm(PrimaryModelBulkEditForm):
     needed_for_production = forms.NullBooleanField(
         label=_('Needed for production'), required=False, widget=BulkEditNullBooleanSelect(),
     )
-    conduit = DynamicModelChoiceField(label=_('Conduit'), queryset=Conduit.objects.all(), required=False)
     status = forms.ChoiceField(label=_('Status'), choices=add_blank_choice(FlowStatusChoices), required=False)
     access_method = forms.ChoiceField(
         label=_('Access method'), choices=add_blank_choice(AccessMethodChoices), required=False,
@@ -497,9 +531,9 @@ class DataFlowBulkEditForm(PrimaryModelBulkEditForm):
     fieldsets = (
         FieldSet('protocol', 'direction', 'purpose', 'needed_for_production'),
         FieldSet('access_method', 'access_enabled', name=_('Remote access')),
-        FieldSet('conduit', 'status', 'description', name=_('Details')),
+        FieldSet('status', 'description', name=_('Details')),
     )
-    nullable_fields = ('conduit', 'access_method', 'access_enabled', 'description', 'comments')
+    nullable_fields = ('access_method', 'access_enabled', 'description', 'comments')
 
 
 class DataFlowImportForm(PrimaryModelImportForm):
@@ -514,8 +548,9 @@ class DataFlowImportForm(PrimaryModelImportForm):
     status = CSVChoiceField(label=_('Status'), choices=FlowStatusChoices, required=False)
     access_method = CSVChoiceField(label=_('Access method'), choices=AccessMethodChoices, required=False)
     access_enabled = CSVChoiceField(label=_('Access enabled'), choices=AccessEnabledChoices, required=False)
-    conduit = CSVModelChoiceField(
-        label=_('Conduit'), queryset=Conduit.objects.all(), to_field_name='name', required=False,
+    path = CSVModelMultipleChoiceField(
+        label=_('Path'), queryset=Conduit.objects.all(), to_field_name='name', required=False,
+        help_text=_('Conduit names the flow passes, comma-separated and quoted. Imported as confirmed.'),
     )
 
     class Meta:
@@ -523,8 +558,16 @@ class DataFlowImportForm(PrimaryModelImportForm):
         fields = (
             'source_type', 'source_id', 'source_external', 'target_type', 'target_id', 'target_external', 'protocol',
             'ports', 'direction', 'purpose', 'needed_for_production', 'access_method', 'access_enabled', 'procedure',
-            'conduit', 'status', 'description', 'owner', 'comments', 'tags',
+            'status', 'description', 'owner', 'comments', 'tags',
         )
+
+    def save(self, *args, **kwargs):
+        if self.cleaned_data.get('path'):
+            from .zones import ZoneResolver
+
+            waypoints = ZoneResolver().flow_waypoints(self.instance)
+            self.instance.confirm_path(paths.in_order(self.cleaned_data['path'], waypoints), _current_user())
+        return super().save(*args, **kwargs)
 
     def clean(self):
         super().clean()
@@ -565,6 +608,8 @@ class DataFlowFilterForm(PrimaryModelFilterSetForm):
     access_enabled = forms.MultipleChoiceField(
         label=_('Access enabled'), choices=AccessEnabledChoices, required=False,
     )
-    conduit_id = DynamicModelMultipleChoiceField(label=_('Conduit'), queryset=Conduit.objects.all(), required=False)
+    conduit_id = DynamicModelMultipleChoiceField(
+        label=_('Passes conduit'), queryset=Conduit.objects.all(), required=False,
+    )
     status = forms.MultipleChoiceField(label=_('Status'), choices=FlowStatusChoices, required=False)
     tag = TagFilterField(model)

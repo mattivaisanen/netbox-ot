@@ -38,8 +38,8 @@ class ConduitViewSet(NetBoxModelViewSet):
 
 
 class DataFlowViewSet(NetBoxModelViewSet):
-    queryset = DataFlow.objects.select_related('protocol', 'conduit', 'target_address').prefetch_related(
-        'source', 'target', 'tags',
+    queryset = DataFlow.objects.select_related('protocol', 'target_address').prefetch_related(
+        'source', 'target', 'via', 'tags',
     )
     serializer_class = serializers.DataFlowSerializer
     filterset_class = filtersets.DataFlowFilterSet

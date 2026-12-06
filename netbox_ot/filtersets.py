@@ -143,7 +143,10 @@ class DataFlowFilterSet(PrimaryModelFilterSet):
     access_method = django_filters.MultipleChoiceFilter(choices=AccessMethodChoices)
     access_enabled = django_filters.MultipleChoiceFilter(choices=AccessEnabledChoices)
     outside = django_filters.BooleanFilter(method='filter_outside', label=_('Has an end outside the plant'))
-    conduit_id = django_filters.ModelMultipleChoiceFilter(queryset=Conduit.objects.all(), label=_('Conduit (ID)'))
+    conduit_id = django_filters.ModelMultipleChoiceFilter(
+        queryset=Conduit.objects.all(), method='filter_conduit', label=_('Conduit on the path (ID)'),
+    )
+    via_type = ContentTypeFilter()
     source_type = ContentTypeFilter()
     target_type = ContentTypeFilter()
     system_id = django_filters.ModelMultipleChoiceFilter(
@@ -155,7 +158,7 @@ class DataFlowFilterSet(PrimaryModelFilterSet):
         model = DataFlow
         fields = (
             'id', 'source_type_id', 'source_id', 'source_external', 'target_type_id', 'target_id', 'target_external',
-            'target_address_id', 'needed_for_production', 'description',
+            'target_address_id', 'via_type_id', 'via_id', 'needed_for_production', 'description',
         )
 
     def search(self, queryset, name, value):
@@ -174,6 +177,11 @@ class DataFlowFilterSet(PrimaryModelFilterSet):
         if not value:
             return queryset
         return queryset.filter(flows_at_systems_q(value))
+
+    def filter_conduit(self, queryset, name, value):
+        if not value:
+            return queryset
+        return queryset.filter(path__overlap=[conduit.pk for conduit in value])
 
     def filter_port(self, queryset, name, value):
         if value is None:

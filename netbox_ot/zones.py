@@ -14,6 +14,9 @@ another subnet moves it to another zone without anyone touching the plugin.
 - an end outside the plant, given by name only: the zones marked "outside
   the plant".
 
+It also holds the conduits between zones, loaded once, for working out the
+paths of data flows (paths.py).
+
 ZoneResolver answers these with a few queries per page instead of a few per
 object: it loads every zoned prefix once, and loads the addresses of many
 devices at once with prime().
@@ -27,7 +30,8 @@ from dcim.models import Device
 from ipam.models import IPAddress, Prefix
 from virtualization.models import VirtualMachine
 
-from .models import OTSystem, Zone, ZonePrefix
+from . import paths
+from .models import Conduit, OTSystem, Zone, ZonePrefix
 
 
 class ZoneResolver:
@@ -39,6 +43,8 @@ class ZoneResolver:
         self._vm_zones = {}
         self._system_members = {}
         self._outside = None
+        self._conduits = None
+        self._doors = None
 
     # -- prefixes and addresses --------------------------------------------
 
@@ -154,7 +160,10 @@ class ZoneResolver:
         types = {ct.pk: ct.model for ct in content_types}
         ids = defaultdict(set)
         for flow in flows:
-            for type_id, object_id in ((flow.source_type_id, flow.source_id), (flow.target_type_id, flow.target_id)):
+            for type_id, object_id in (
+                (flow.source_type_id, flow.source_id), (flow.target_type_id, flow.target_id),
+                (flow.via_type_id, flow.via_id),
+            ):
                 if type_id in types:
                     ids[types[type_id]].add(object_id)
         self.prime_systems(ids['otsystem'])
@@ -176,6 +185,31 @@ class ZoneResolver:
             target = self.zones_of(flow.target)
         return source, target
 
+    def flow_waypoints(self, flow):
+        """[source zones, via zones, target zones] of a flow; the via's are empty when it has none."""
+        source, target = self.flow_zones(flow)
+        return [source, self.zones_of(flow.via) if flow.via_id else frozenset(), target]
+
+    # -- conduits and paths ---------------------------------------------------
+
+    def conduits(self):
+        """Every conduit by ID, with its zones."""
+        if self._conduits is None:
+            queryset = Conduit.objects.select_related('zone_a', 'zone_b').prefetch_related('enforced_by')
+            self._conduits = {conduit.pk: conduit for conduit in queryset}
+        return self._conduits
+
+    def doors(self):
+        if self._doors is None:
+            self._doors = paths.graph(sorted(self.conduits().values(), key=lambda conduit: conduit.name))
+        return self._doors
+
+    def route(self, flow):
+        """The flow's paths.Route: its confirmed path, whether it still fits, and the suggestion."""
+        conduits = self.conduits()
+        confirmed = [conduits.get(pk) for pk in flow.path]
+        return paths.route(self.flow_waypoints(flow), self.doors(), confirmed)
+
     def outside_zones(self):
         if self._outside is None:
             self._outside = frozenset(Zone.objects.filter(outside=True))
@@ -189,11 +223,3 @@ def crossing(source_zones, target_zones):
     zones (a system with members on two networks) may talk inside one.
     """
     return bool(source_zones and target_zones and not (source_zones & target_zones))
-
-
-def conduit_fits(conduit, source_zones, target_zones):
-    """Does the conduit join one of the source's zones to one of the target's?"""
-    return any(
-        frozenset((source.pk, target.pk)) == conduit.zone_ids
-        for source in source_zones for target in target_zones
-    )

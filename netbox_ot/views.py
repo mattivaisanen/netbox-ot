@@ -5,6 +5,7 @@ from django.db.models import Count
 from django.http import HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils.http import urlencode
 from django.utils.translation import gettext as _
 from django.utils.translation import gettext_lazy
 from django.views.generic import View
@@ -17,7 +18,8 @@ from utilities.views import ConditionalLoginRequiredMixin, ViewTab, register_mod
 from . import filtersets, findings, forms, tables, topology
 from .choices import PurposeChoices
 from .filtersets import flows_at_systems_q
-from .models import Conduit, DataFlow, OTSystem, Protocol, SystemKind, Zone
+from .models import Conduit, DataFlow, OTSystem, Protocol, SystemKind, Zone, with_flow_count
+from .paths import skips_level
 from .zones import ZoneResolver
 
 
@@ -291,7 +293,7 @@ class OTSystemFlowsView(generic.ObjectChildrenView):
     def get_children(self, request, parent):
         return DataFlow.objects.restrict(request.user, 'view').filter(
             flows_at_systems_q([parent]),
-        ).select_related('conduit', 'target_address').prefetch_related('source', 'target', 'tags')
+        ).select_related('target_address').prefetch_related('source', 'target', 'via', 'tags')
 
     def get_extra_context(self, request, instance):
         return {'system_type': ContentType.objects.get_for_model(OTSystem)}
@@ -318,8 +320,8 @@ class OTSystemRemoteAccessView(generic.ObjectChildrenView):
 
     def get_children(self, request, parent):
         return remote_access_flows([parent]).restrict(request.user, 'view').select_related(
-            'conduit', 'target_address',
-        ).prefetch_related('source', 'target', 'tags')
+            'target_address',
+        ).prefetch_related('source', 'target', 'via', 'tags')
 
     def get_extra_context(self, request, instance):
         return {'system_type': ContentType.objects.get_for_model(OTSystem)}
@@ -402,7 +404,7 @@ class ZoneView(generic.ObjectView):
         conduits = Conduit.objects.restrict(request.user, 'view').filter(zone_a=instance) | \
             Conduit.objects.restrict(request.user, 'view').filter(zone_b=instance)
         conduit_table = tables.ConduitTable(
-            conduits.annotate(flow_count=Count('data_flows')).select_related('zone_a', 'zone_b'),
+            with_flow_count(conduits).select_related('zone_a', 'zone_b'),
             exclude=('pk',), orderable=False,
         )
         resolver = ZoneResolver()
@@ -453,8 +455,8 @@ class ZoneBulkDeleteView(generic.BulkDeleteView):
 
 @register_model_view(Conduit, 'list', path='', detail=False)
 class ConduitListView(generic.ObjectListView):
-    queryset = Conduit.objects.select_related('zone_a', 'zone_b').prefetch_related('enforced_by', 'tags').annotate(
-        flow_count=Count('data_flows'),
+    queryset = with_flow_count(
+        Conduit.objects.select_related('zone_a', 'zone_b').prefetch_related('enforced_by', 'tags'),
     )
     filterset = filtersets.ConduitFilterSet
     filterset_form = forms.ConduitFilterForm
@@ -466,10 +468,13 @@ class ConduitView(generic.ObjectView):
     queryset = Conduit.objects.select_related('zone_a', 'zone_b')
 
     def get_extra_context(self, request, instance):
-        flows = instance.data_flows.restrict(request.user, 'view').prefetch_related('source', 'target')
-        flow_table = tables.DataFlowTable(flows, exclude=('pk', 'conduit'), orderable=False)
-        wrong = {flow.pk for flow, key, _detail in findings.check_flows(flows) if key == findings.CONDUIT_MISMATCH}
-        return {'flow_table': flow_table, 'wrong_count': len(wrong)}
+        # Every flow whose confirmed path passes this conduit: what a firewall owner reviews.
+        flows = DataFlow.objects.restrict(request.user, 'view').filter(path__contains=[instance.pk])
+        flow_table = tables.DataFlowTable(
+            flows.prefetch_related('source', 'target', 'via'), exclude=('pk',), orderable=False,
+        )
+        rows = [(instance, findings.CONDUIT_SKIPS_LEVEL, '')] if skips_level(instance) else []
+        return {'flow_table': flow_table, 'findings': findings.as_rows(rows)}
 
 
 @register_model_view(Conduit, 'add', detail=False)
@@ -511,8 +516,8 @@ class ConduitBulkDeleteView(generic.BulkDeleteView):
 
 @register_model_view(DataFlow, 'list', path='', detail=False)
 class DataFlowListView(generic.ObjectListView):
-    queryset = DataFlow.objects.select_related('protocol', 'conduit', 'target_address').prefetch_related(
-        'source', 'target', 'tags',
+    queryset = DataFlow.objects.select_related('protocol', 'target_address').prefetch_related(
+        'source', 'target', 'via', 'tags',
     )
     filterset = filtersets.DataFlowFilterSet
     filterset_form = forms.DataFlowFilterForm
@@ -521,20 +526,68 @@ class DataFlowListView(generic.ObjectListView):
 
 @register_model_view(DataFlow)
 class DataFlowView(generic.ObjectView):
-    queryset = DataFlow.objects.select_related('conduit', 'target_address')
+    queryset = DataFlow.objects.select_related('target_address')
 
     def get_extra_context(self, request, instance):
         resolver = ZoneResolver()
         source_zones, target_zones = resolver.flow_zones(instance)
-        rows = [(instance, key, detail) for _flow, key, detail in findings.check_flows(
-            DataFlow.objects.filter(pk=instance.pk), resolver,
-        )]
+        route = resolver.route(instance)
         return {
             'source_zones': sorted(source_zones, key=str),
             'target_zones': sorted(target_zones, key=str),
-            'findings': findings.as_rows(rows),
+            'route': route,
+            'steps': path_steps(route.legs(), instance.via),
+            'add_conduit_url': add_conduit_url(route, instance),
+            'findings': findings.as_rows([(instance, key, detail) for key, detail in findings.flow_findings(route)]),
             'contacts': _contacts_by_role(instance),
         }
+
+
+def path_steps(legs, via):
+    """
+    The zones and conduits of a path in one list for the flow page, with the
+    via between legs: [{'zone': ...}, {'conduit': ...}, {'via': ...}, ...].
+    """
+    steps = []
+    for number, leg in enumerate(legs or ()):
+        if number:
+            steps.append({'via': via})
+        for item in leg:
+            kind = 'conduit' if isinstance(item, Conduit) else 'zone'
+            # A leg starts in the zone the last one ended in; show it once.
+            if kind == 'zone' and steps and steps[-1].get('zone') == item:
+                continue
+            if kind == 'zone' and len(steps) > 1 and 'via' in steps[-1] and steps[-2].get('zone') == item:
+                continue
+            steps.append({kind: item})
+    return steps
+
+
+def add_conduit_url(route, flow):
+    """A link to a new conduit for a flow with no route, the zones filled in where each end has one."""
+    if not route.needed or route.suggestion is not None:
+        return None
+    params = {'return_url': flow.get_absolute_url()}
+    source, target = route.waypoints[0], route.waypoints[-1]
+    if len(source) == 1 and len(target) == 1:
+        params.update(zone_a=next(iter(source)).pk, zone_b=next(iter(target)).pk)
+    return f"{reverse('plugins:netbox_ot:conduit_add')}?{urlencode(params)}"
+
+
+class DataFlowConfirmPathView(ConditionalLoginRequiredMixin, View):
+    """Confirm path: store the suggested path as the one a person vouched for."""
+
+    def post(self, request, pk):
+        flow = get_object_or_404(DataFlow.objects.restrict(request.user, 'change'), pk=pk)
+        route = ZoneResolver().route(flow)
+        if route.suggestion is None:
+            messages.error(request, _('No conduits lead to the target, so there is no path to confirm.'))
+            return redirect(flow.get_absolute_url())
+        flow.snapshot()
+        flow.confirm_path(route.suggestion, request.user)
+        flow.save()
+        messages.success(request, _('Path confirmed.'))
+        return redirect(flow.get_absolute_url())
 
 
 @register_model_view(DataFlow, 'add', detail=False)

@@ -26,7 +26,8 @@ How the plugin is put together, and why.
 | Module | Responsibility |
 |---|---|
 | `models.py` | `SystemKind` and `Protocol` (lists edited in the UI), `OTSystem`, `Zone`, `Conduit`, `DataFlow` and their through tables (`SystemDevice`, `SystemVirtualMachine`, `ZonePrefix`, `ConduitDevice`). |
-| `zones.py` | `ZoneResolver`: which zones an address, device, VM, system or prefix is in. Loads all zoned prefixes once and addresses in bulk. |
+| `zones.py` | `ZoneResolver`: which zones an address, device, VM, system or prefix is in, and each flow's `Route`. Loads all zoned prefixes and conduits once and addresses in bulk. |
+| `paths.py` | Flow paths: suggest the shortest path through the conduits, check a confirmed path still fits, order conduits picked by hand, the Purdue checks. No database access of its own. |
 | `findings.py` | The finding keys and how each is found. `check_flows()` is the one pass over data flows. |
 | `public.py` | The stable interface for other plugins (docs/integrating.md). |
 | `topology.py` | Data for the system topology and the zone map. |
@@ -54,6 +55,32 @@ Zone lookups happen in Python, not SQL: the number of zoned prefixes is
 small, and prefix containment across VRFs is awkward in one query.
 `ZoneResolver.prime*()` loads what a page needs in a few queries.
 
+## Paths
+
+A flow's path is the conduits it passes, stored in `DataFlow.path` as a list
+of conduit IDs in order from the source, with `path_confirmed` (when) and
+`path_confirmed_by` (username, as text so no user table is referenced).
+
+- **Why a list of IDs and not a through table:** the order matters, a
+  path may pass the same conduit twice (out to a DMZ proxy and back), and
+  the list is part of the flow's own change log entry. A deleted conduit
+  leaves its ID behind, so the path visibly stops fitting instead of
+  silently getting shorter.
+- **Suggest, never store unconfirmed:** `paths.suggest()` does a
+  breadth-first search over the zone graph (zones as nodes, conduits as
+  edges) from the source's zones to the via's, then to the target's. Only
+  **Confirm path**, the form, the import or the API store a path.
+- **Checked on every view:** `paths.walk()` follows the stored path from
+  the source; it fits when it reaches the target through the via. A conduit
+  moved to other zones or an end that changed zone shows up immediately.
+- **Purdue checks** use `ZoneLevelChoices.PLANT`, `DMZ` and `ABOVE_DMZ`.
+  Levels added through `FIELD_CHOICES` are drawn but not checked.
+- Migration 0009 turned each flow's single conduit into a one-step
+  confirmed path.
+
+`models.with_flow_count()` annotates conduits with the flows whose path
+passes them, through an array-contains subquery.
+
 ## Data flow ends
 
 Ends are generic foreign keys limited to `models.FLOW_END_TYPES`, or a
@@ -61,7 +88,8 @@ name for an end outside the plant (`DataFlow.clean()` wants exactly one per
 end, and at least one end in NetBox). Flows at
 an OT system or zone are deleted with it through `GenericRelation`; flows at
 a device, VM or prefix are deleted by a `pre_delete` receiver, one by one so
-each lands in the change log.
+each lands in the change log. A flow whose via (a device or VM, generic like
+the ends) is deleted loses the via instead.
 
 ## Remote access
 
