@@ -13,6 +13,13 @@ checked again on every page view (walk()), so a conduit that is deleted or
 moved to other zones, or an end that moves to another zone, turns it back
 into a finding instead of leaving a stale answer.
 
+Where no conduits lead to the target, propose() fills the gaps with conduits
+that are not saved yet, so a person can name the firewalls and confirm the
+whole path in one go.
+
+A mobile or dial-up modem goes around the firewalls: its path is one conduit
+straight from outside to its target, marked as having no firewall.
+
 A flow with a "via" (a DMZ proxy or a jump host) is two journeys: source to
 via, then via to target.
 """
@@ -35,6 +42,13 @@ class Route:
     fits: bool = False
     #: The suggested path: a list of conduits, or None when no conduits lead there.
     suggestion: list = None
+    #: False for what is carried by hand, serial or fieldbus: it passes no zones.
+    on_network: bool = True
+
+    @property
+    def ends_known(self):
+        """Do both ends have a zone?"""
+        return bool(self.waypoints[0]) and bool(self.waypoints[-1])
 
     @property
     def is_confirmed(self):
@@ -174,18 +188,76 @@ def skips_level(conduit):
     return bool(levels & set(ZoneLevelChoices.PLANT)) and bool(levels & set(ZoneLevelChoices.ABOVE_DMZ))
 
 
-def route(waypoints, doors, confirmed):
+def around_firewalls(doors, start, goal):
+    """The conduit without a firewall that joins `start` straight to `goal`, as a path, or None."""
+    return next((
+        [conduit] for zone in sorted(start, key=str) for conduit, other in doors.get(zone, ())
+        if conduit.unfiltered and other in goal
+    ), None)
+
+
+def between(start, goal, zones, doors):
+    """
+    The zones a flow would normally pass from `start` to `goal`: the plant's
+    operations network (level 3) and the DMZ, when they lie between the two
+    levels. With several zones on a level, the one already joined to either
+    end, else the first by name.
+    """
+    order = ZoneLevelChoices.values()
+    if start.level not in order or goal.level not in order:
+        return []
+    first, last = sorted((start.level_rank, goal.level_rank))
+    passed = []
+    for level in (ZoneLevelChoices.OPERATIONS, ZoneLevelChoices.DMZ):
+        if level in order and first < order.index(level) < last:
+            joined = {other for zone in (start, goal) for _conduit, other in doors.get(zone, ())}
+            choices = [zone for zone in zones if zone.level == level]
+            if choices:
+                passed.append(next((zone for zone in choices if zone in joined), choices[0]))
+    return sorted(passed, key=lambda zone: zone.level_rank, reverse=start.level_rank > goal.level_rank)
+
+
+def propose(route, doors, zones, direct=False):
+    """
+    The whole path of a flow as conduits, unsaved ones (without a pk) where
+    no conduit exists yet; or None when the flow needs no path.
+    """
+    from .models import Conduit
+
+    if not route.needed:
+        return None
+    if route.shown is not None:
+        return route.shown
+    path, here = [], route.waypoints[0]
+    for goal in route.waypoints[1:]:
+        if here & goal:
+            here = here & goal
+            continue
+        start, end = min(here, key=lambda zone: zone.name), min(goal, key=lambda zone: zone.name)
+        stops = [start, *([] if direct else between(start, end, zones, doors)), end]
+        for near, far in zip(stops, stops[1:]):
+            found = None if direct else shortest(doors, frozenset((near,)), frozenset((far,)))
+            path += found[0] if found else [Conduit(zone_a=near, zone_b=far, unfiltered=direct)]
+        here = frozenset((end,))
+    return path
+
+
+def route(waypoints, doors, confirmed, on_network=True, direct=False):
     """
     The Route for a flow whose ends (and via) are in the given zones.
-    `confirmed` is the stored path as Conduit objects (None for deleted ones).
+    `confirmed` is the stored path as Conduit objects (None for deleted ones);
+    `direct` for a flow that goes around the firewalls.
     """
     # An end without a zone can't be judged; a via without one is passed over.
     ends_known = bool(waypoints[0]) and bool(waypoints[-1])
     waypoints = [waypoints[0], *[zones for zones in waypoints[1:-1] if zones], waypoints[-1]]
     needed = ends_known and any(not (a & b) for a, b in zip(waypoints, waypoints[1:]))
-    result = Route(waypoints=waypoints, needed=needed, confirmed=list(confirmed))
-    if not ends_known:
+    result = Route(
+        waypoints=waypoints, needed=needed and on_network, confirmed=list(confirmed), on_network=on_network,
+    )
+    if not ends_known or not on_network:
         return result
     result.fits = bool(confirmed) and walk(confirmed, waypoints) is not None
-    result.suggestion = suggest(doors, waypoints)
+    result.suggestion = around_firewalls(doors, waypoints[0], waypoints[-1]) if direct and needed \
+        else suggest(doors, waypoints)
     return result

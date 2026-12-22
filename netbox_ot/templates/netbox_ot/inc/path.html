@@ -12,8 +12,10 @@ plugin and waiting for confirmation. See paths.py.
     {% elif route.suggestion is not None %}<span class="badge text-bg-orange ms-1">{% trans "Suggested" %}</span>
     {% else %}<span class="badge text-bg-red ms-1">{% trans "No route" %}</span>{% endif %}
   </h2>
-  {% if not route.waypoints.0 or not route.waypoints|last %}
-    <div class="card-body text-muted">{% trans "An end has no zone yet, so the path can't be worked out. Put its prefix in a zone." %}</div>
+  {% if not route.on_network %}
+    <div class="card-body text-muted">{% trans "The network doesn't carry this, so it passes no zones or firewalls." %}</div>
+  {% elif not route.ends_known %}
+    <div class="card-body text-muted">{% trans "An end has no zone yet, so the path can't be worked out. Put its prefix in a zone, or pick the zone of a name." %}</div>
   {% elif not route.needed %}
     <div class="card-body text-muted">{% trans "Both ends are in the same zone: the flow passes no conduit." %}</div>
   {% elif steps %}

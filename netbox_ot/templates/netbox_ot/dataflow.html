@@ -13,7 +13,7 @@
         <tr>
           <th scope="row">{% trans "Source" %}</th>
           <td>
-            {% if object.source_external %}{{ object.source_external }} <span class="text-secondary small">{% trans "outside the plant" %}</span>
+            {% if object.source_external %}{{ object.source_external }} <span class="text-secondary small">{% trans "name only" %}</span>
             {% else %}{{ object.source|linkify|placeholder }} <span class="text-secondary small">{{ object.source_type.name }}</span>{% endif %}
             <span class="text-secondary small">{% for zone in source_zones %} · {{ zone|linkify }}{% endfor %}</span>
           </td>
@@ -21,13 +21,13 @@
         <tr>
           <th scope="row">{% trans "Target" %}</th>
           <td>
-            {% if object.target_external %}{{ object.target_external }} <span class="text-secondary small">{% trans "outside the plant" %}</span>
+            {% if object.target_external %}{{ object.target_external }} <span class="text-secondary small">{% trans "name only" %}</span>
             {% else %}{{ object.target|linkify|placeholder }} <span class="text-secondary small">{{ object.target_type.name }}</span>{% endif %}
             <span class="text-secondary small">{% for zone in target_zones %} · {{ zone|linkify }}{% endfor %}</span>
           </td>
         </tr>
         <tr><th scope="row">{% trans "Target address" %}</th><td>{{ object.target_address|linkify|placeholder }}</td></tr>
-        <tr><th scope="row">{% trans "Protocol" %}</th><td>{{ object.protocol|linkify }}{% if object.ports %} {{ object.ports_display }}{% endif %}</td></tr>
+        <tr><th scope="row">{% trans "Protocol" %}</th><td>{{ object.protocol|linkify }}{% if object.ports %} {{ object.ports_display }}{% endif %}{% if not object.protocol.on_network %} <span class="text-secondary small">{{ object.protocol.get_carried_by_display }}</span>{% endif %}</td></tr>
         <tr><th scope="row">{% trans "Data goes" %}</th><td>{{ object.get_direction_display }}</td></tr>
         <tr><th scope="row">{% trans "Purpose" %}</th><td>{{ object.get_purpose_display }}</td></tr>
         <tr><th scope="row">{% trans "Needed for production" %}</th><td>{% checkmark object.needed_for_production %}</td></tr>

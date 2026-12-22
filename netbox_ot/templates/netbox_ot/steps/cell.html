@@ -1,0 +1,2 @@
+{% comment %}A field of a row, with what is wrong with it below.{% endcomment %}
+{{ field }}{% for problem in field.errors %}<div class="form-text text-danger" role="alert">{{ problem }}</div>{% endfor %}

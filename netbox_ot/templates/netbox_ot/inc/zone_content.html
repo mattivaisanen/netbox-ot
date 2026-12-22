@@ -1,0 +1,11 @@
+{% load helpers i18n %}
+{% comment %}What is in a zone on the map: its systems, and other ends of data flows.{% endcomment %}
+<div class="d-flex flex-wrap gap-2">
+  {% for system in band.systems %}
+    <div class="border rounded px-2 py-1 bg-body"><span class="fw-bold">{{ system|linkify }}</span> <span class="small text-secondary">{{ system.kind|default:"" }}</span></div>
+  {% endfor %}
+  {% for place in band.places %}
+    <div class="border rounded px-2 py-1">{{ place.end|linkify }} <span class="small text-secondary">{{ place.kind }}</span></div>
+  {% endfor %}
+  {% if not band.systems and not band.places %}<span class="text-secondary">{% trans "No systems" %}</span>{% endif %}
+</div>

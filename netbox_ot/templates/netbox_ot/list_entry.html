@@ -14,6 +14,9 @@
         {% if object.default_ports is not None %}
           <tr><th scope="row">{% trans "Default ports" %}</th><td>{{ object.default_ports|join:", "|placeholder }}</td></tr>
         {% endif %}
+        {% if object.carried_by %}
+          <tr><th scope="row">{% trans "Carried by" %}</th><td>{{ object.get_carried_by_display }}</td></tr>
+        {% endif %}
         <tr><th scope="row">{% trans "Description" %}</th><td>{{ object.description|placeholder }}</td></tr>
         <tr><th scope="row">{{ count_label }}</th><td><a href="{{ count_url }}">{{ count }}</a></td></tr>
       </table>

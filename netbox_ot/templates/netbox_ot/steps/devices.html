@@ -1,0 +1,71 @@
+{% extends 'netbox_ot/steps/step.html' %}
+{% load form_helpers helpers i18n %}
+
+{% block question %}{% trans "What is it made of?" %}{% endblock %}
+{% block explanation %}{% trans "Type a name. Devices already in NetBox are found as you type, and new names are added when you save. Addresses are optional." %}{% endblock %}
+
+{% block fields %}
+  <datalist id="ot-roles">{% for name in role_names %}<option value="{{ name }}"></option>{% endfor %}</datalist>
+  {% include 'netbox_ot/steps/suggestions.html' with id='ot-devices' kind='devices' %}
+  {% for ref in known %}<input type="hidden" name="known" value="{{ ref }}">{% endfor %}
+
+  <div class="card">
+    <h2 class="card-header">
+      {% trans "Devices" %}
+      {% if pickable %}
+        <div class="card-actions">
+          <button type="button" class="btn btn-ghost-primary btn-sm" data-bs-toggle="collapse" data-bs-target="#ot-pick" aria-controls="ot-pick" aria-expanded="{{ picked|yesno:'true,false' }}">
+            <i class="mdi mdi-playlist-check" aria-hidden="true"></i> {% blocktrans trimmed %}Pick from {{ pick_from }}{% endblocktrans %}
+          </button>
+        </div>
+      {% endif %}
+    </h2>
+    {% if pickable %}
+      <div class="collapse{% if picked %} show{% endif %}" id="ot-pick">
+        <div class="card-body border-bottom">
+          <div class="row g-2">
+            {% for ref, item in pickable %}
+              <div class="col-12 col-md-4 col-xl-3">
+                <label class="form-check mb-0">
+                  <input type="checkbox" class="form-check-input" name="pick" value="{{ ref }}"{% if ref in picked %} checked{% endif %}>
+                  <span class="form-check-label">{{ item }} <span class="text-secondary small">{{ item.role|default:"" }}</span></span>
+                </label>
+              </div>
+            {% endfor %}
+          </div>
+        </div>
+      </div>
+    {% endif %}
+    <div class="table-responsive">
+      <table class="table" id="ot-device-rows">
+        <thead>
+          <tr>
+            <th>{% trans "Name" %}</th><th>{% trans "Role" %}</th><th>{% trans "Plant address" %}</th>
+            <th>{% trans "Address inside the machine" %}</th>
+            <th><span class="visually-hidden">{% trans "State" %}</span></th>
+            <th><span class="visually-hidden">{% trans "Remove" %}</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in rows %}{% include 'netbox_ot/steps/device_row.html' with add=forloop.last %}{% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="card-footer text-secondary">{% trans "Device type is set to Unknown until you know it." %}</div>
+  </div>
+
+  {# Follows the addresses above, and shows the fields for a new zone when one is asked for. #}
+  <div id="ot-networks" hx-post="{% url 'plugins:netbox_ot:otsystem_networks' pk=object.pk %}" hx-sync="this:replace"
+    hx-trigger="input delay:300ms from:#ot-device-rows target:.ot-address, change from:#ot-networks target:.ot-zone-choice">
+    {% include 'netbox_ot/steps/networks.html' %}
+  </div>
+
+  <div class="mb-3">
+    <a data-bs-toggle="collapse" href="#ot-more" role="button" aria-controls="ot-more" aria-expanded="false">
+      <i class="mdi mdi-chevron-down" aria-hidden="true"></i> {% trans "More: internal network, gateway" %}
+    </a>
+  </div>
+  <div class="collapse{% if settings_form.errors %} show{% endif %}" id="ot-more">
+    <div class="card"><div class="card-body">{% render_form settings_form %}</div></div>
+  </div>
+{% endblock %}

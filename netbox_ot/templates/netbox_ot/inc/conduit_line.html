@@ -1,0 +1,6 @@
+{% load i18n %}
+{% comment %}A conduit by its firewalls, with how many data flows pass it.{% endcomment %}
+<span>
+  <i class="mdi {% if conduit.unfiltered %}mdi-door-open{% else %}mdi-wall-fire{% endif %} text-secondary" aria-hidden="true"></i>
+  <a href="{{ conduit.get_absolute_url }}">{% if conduit.unfiltered %}{% trans "No firewall" %}{% else %}{% for device in conduit.enforced_by.all %}{{ device }}{% if not forloop.last %}, {% endif %}{% empty %}{% trans "Firewall not known" %}{% endfor %}{% endif %}</a><span class="text-secondary">, {% blocktrans trimmed count counter=conduit.flow_count %}{{ counter }} connection{% plural %}{{ counter }} connections{% endblocktrans %}</span>
+</span>

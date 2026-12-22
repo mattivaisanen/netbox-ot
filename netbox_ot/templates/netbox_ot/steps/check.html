@@ -1,0 +1,96 @@
+{% extends 'netbox_ot/steps/step.html' %}
+{% load helpers i18n %}
+
+{% block question %}{% trans "Is this right?" %}{% endblock %}
+{% block explanation %}
+  {% if crossing_rows %}{% trans "This is what you described. Pick the firewall between the zones once, and every connection follows it." %}
+  {% else %}{% trans "This is what you described." %}{% endif %}
+{% endblock %}
+
+{% block fields %}
+  <input type="hidden" name="shown" value="{{ signature }}">
+  {% include 'netbox_ot/steps/suggestions.html' with id='ot-devices' kind='devices' %}
+  {% if crossing_rows %}
+    <div class="card">
+      <h2 class="card-header">{% trans "Firewalls on the Way" %}</h2>
+      <div class="table-responsive">
+        <table class="table">
+          <thead>
+            <tr>
+              <th>{% trans "Between" %}</th><th>{% trans "Firewall" %}</th>
+              <th><span class="visually-hidden">{% trans "Is there a firewall?" %}</span></th><th>{% trans "Used by" %}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in crossing_rows %}
+              <tr>
+                <td>
+                  {{ row.key }}
+                  <span class="form-control-plaintext">
+                    {% blocktrans trimmed with one=row.about.zones.0 other=row.about.zones.1 %}{{ one }} and {{ other }}{% endblocktrans %}
+                  </span>
+                </td>
+                {% if row.about.firewalls %}
+                  <td colspan="2">
+                    {{ row.firewall.as_hidden }}{{ row.firewalled.as_hidden }}
+                    <span class="form-control-plaintext">
+                      {% for device in row.about.firewalls %}{{ device|linkify }}{% if not forloop.last %}, {% endif %}{% endfor %}
+                    </span>
+                  </td>
+                {% else %}
+                  <td>{% include 'netbox_ot/steps/cell.html' with field=row.firewall %}</td>
+                  <td>{% include 'netbox_ot/steps/cell.html' with field=row.firewalled %}</td>
+                {% endif %}
+                <td>
+                  <span class="form-control-plaintext">
+                    {% blocktrans trimmed count counter=row.about.flows|length %}{{ counter }} connection{% plural %}{{ counter }} connections{% endblocktrans %}
+                  </span>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% if asks_firewall %}<div class="card-footer text-secondary">{% trans "A name NetBox doesn't have is added as a firewall when you save. Not sure? Leave it empty and it stays on the open list." %}</div>{% endif %}
+    </div>
+  {% endif %}
+
+  <div class="card">
+    <h2 class="card-header">{% trans "Connections and Their Paths" %}</h2>
+    {% include 'netbox_ot/inc/picture.html' %}
+    {% if not has_flows %}
+      <div class="card-body text-secondary">{% trans "No connections are listed yet." %}</div>
+    {% endif %}
+    {% for row in host_rows %}
+      <div class="card-body border-top">
+        {{ row.flow }}
+        <div class="mb-2">
+          <i class="mdi mdi-alert text-danger" aria-hidden="true"></i>
+          {% blocktrans trimmed with source=row.about.source_label target=row.about.target_label zone=row.dmz %}{{ source }} to {{ target }} passes {{ zone }} without stopping there. This is a warning and does not block saving.{% endblocktrans %}
+        </div>
+        <div class="row g-2">
+          <div class="col-12 col-md-4">{% include 'netbox_ot/steps/cell.html' with field=row.host %}</div>
+          <div class="col-12 col-md-4">{% include 'netbox_ot/steps/cell.html' with field=row.address %}</div>
+        </div>
+        {% for problem in row.non_field_errors %}<div class="form-text text-danger" role="alert">{{ problem }}</div>{% endfor %}
+      </div>
+    {% endfor %}
+  </div>
+{% endblock %}
+
+{% block step_buttons %}
+  {% if path_count %}
+    <button type="submit" name="_finish" class="btn btn-outline-secondary">{% trans "Save, Paths Not Checked" %}</button>
+    <button type="submit" name="_confirm_next" class="btn btn-outline-primary">
+      {% blocktrans trimmed count counter=path_count %}Confirm {{ counter }} Path, Then Next System in {{ place }}{% plural %}Confirm {{ counter }} Paths, Then Next System in {{ place }}{% endblocktrans %}
+    </button>
+    <button type="submit" name="_confirm" class="btn btn-primary">
+      {% blocktrans trimmed count counter=path_count %}Confirm {{ counter }} Path and Finish{% plural %}Confirm {{ counter }} Paths and Finish{% endblocktrans %}
+    </button>
+  {% else %}
+    <button type="submit" name="_save_next" class="btn btn-outline-primary">
+      {% blocktrans trimmed %}Save, Then Next System in {{ place }}{% endblocktrans %}
+    </button>
+    <button type="submit" name="_finish" class="btn btn-primary">{% trans "Save and Finish" %}</button>
+  {% endif %}
+{% endblock %}

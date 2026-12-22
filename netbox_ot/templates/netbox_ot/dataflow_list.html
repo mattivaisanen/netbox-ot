@@ -1,0 +1,24 @@
+{% extends 'netbox_ot/object_list_intro.html' %}
+{% load i18n %}
+{% comment %}Data flows, with remote access and what needs attention as tabs: filters under a name.{% endcomment %}
+
+{% block tabs %}
+  <ul class="nav nav-tabs" role="tablist">
+    {% for item in flow_tabs %}
+      <li class="nav-item" role="presentation">
+        {% if item.is_open %}
+          <a class="nav-link active" id="object-list-tab" data-bs-toggle="tab" data-bs-target="#object-list" type="button" role="tab" aria-controls="object-list" aria-selected="true">
+            {{ item.label }} <span class="badge text-bg-secondary">{{ item.count }}</span>
+          </a>
+        {% else %}
+          <a class="nav-link" href="{{ item.url }}">{{ item.label }} <span class="badge text-bg-secondary">{{ item.count }}</span></a>
+        {% endif %}
+      </li>
+    {% endfor %}
+    {% if filter_form %}
+      <li class="nav-item" role="presentation">
+        <button class="nav-link" id="filters-form-tab" data-bs-toggle="tab" data-bs-target="#filters-form" type="button" role="tab" aria-controls="filters-form" aria-selected="false">{% trans "Filters" %}</button>
+      </li>
+    {% endif %}
+  </ul>
+{% endblock tabs %}

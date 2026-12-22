@@ -12,18 +12,20 @@ from django.views.generic import View
 
 from dcim.models import Device, Location
 from ipam.filtersets import PrefixFilterSet
-from ipam.models import VRF, IPAddress, Prefix
+from ipam.models import Prefix
+from netbox.object_actions import AddObject, BulkDelete, BulkEdit, BulkExport, BulkImport
 from netbox.views import generic
 from utilities.exceptions import PermissionsViolation
 from utilities.views import ConditionalLoginRequiredMixin, GetReturnURLMixin, ViewTab, register_model_view
 from virtualization.models import VirtualMachine
 
-from . import documentation, filtersets, findings, forms, public, tables, topology
+from . import filtersets, findings, forms, members, plant, starters, still_open, tables
 from .access import HIDDEN, Access
-from .choices import FlowStatusChoices, PurposeChoices, ZoneLevelChoices
+from .choices import FlowStatusChoices, PurposeChoices
 from .filtersets import flows_at_systems_q
-from .models import Conduit, DataFlow, OTSystem, Protocol, SystemKind, Zone, ZonePrefix, with_flow_count
-from .paths import skips_level
+from .models import Conduit, DataFlow, OTSystem, Protocol, SystemKind, Zone, ZonePrefix, with_ends, with_flow_count
+from .picture import draw
+from .plan import Plan
 from .zones import ZoneResolver
 
 #: The plugin's mental model, said once under the title of each plant network list.
@@ -176,6 +178,11 @@ class ProtocolBulkDeleteView(generic.BulkDeleteView):
 # OT systems
 #
 
+class DocumentSystem(AddObject):
+    """The Add button of OT systems, which opens the first of the steps (steps/)."""
+    label = gettext_lazy('Document a System')
+
+
 @register_model_view(OTSystem, 'list', path='', detail=False)
 class OTSystemListView(generic.ObjectListView):
     queryset = OTSystem.objects.select_related('kind', 'site', 'location', 'vendor', 'tenant').annotate(
@@ -184,53 +191,40 @@ class OTSystemListView(generic.ObjectListView):
     filterset = filtersets.OTSystemFilterSet
     filterset_form = forms.OTSystemFilterForm
     table = tables.OTSystemTable
+    template_name = 'netbox_ot/otsystem_list.html'
+    actions = (DocumentSystem, BulkImport, BulkExport, BulkEdit, BulkDelete)
+
+    def get_extra_context(self, request):
+        return {'is_empty': not OTSystem.objects.restrict(request.user, 'view').exists()}
 
 
 @register_model_view(OTSystem)
 class OTSystemView(generic.ObjectView):
-    queryset = OTSystem.objects.select_related('site', 'location', 'vendor', 'internal_network', 'gateway', 'tenant')
+    """Everything about one system on one page: its connections as a picture, then the rest."""
+    queryset = OTSystem.objects.select_related('kind', 'site', 'location', 'vendor', 'internal_network', 'tenant')
 
     def get_extra_context(self, request, instance):
         user = request.user
         resolver, access = ZoneResolver(), Access(user)
-        all_flows = DataFlow.objects.filter(flows_at_systems_q([instance]))
-        flows = list(all_flows.exclude(status=FlowStatusChoices.RETIRED).select_related(
-            'target_address', 'protocol',
-        ).prefetch_related('source', 'target', 'via'))
-        resolver.prime_flows(flows)
-        routes = {flow: resolver.route(flow) for flow in flows}
-        zones = sorted(resolver.system_zones(instance.pk), key=lambda zone: (zone.level_rank, zone.name))
-        remote_accesses = list(remote_access_flows([instance]).prefetch_related('source', 'target'))
-        members = [*instance.devices.all(), *instance.virtual_machines.all()]
+        flows = DataFlow.objects.restrict(user, 'view').filter(flows_at_systems_q([instance])).exclude(
+            status=FlowStatusChoices.RETIRED,
+        )
+        plan = Plan(with_ends(flows), resolver)
+        found = members.members_of(instance, access, resolver)
+        internal_prefixes = Prefix.objects.restrict(user, 'view').filter(vrf=instance.internal_network_id) \
+            if instance.internal_network_id else ()
         return {
-            'contacts': _contacts_by_role(instance, user),
-            'zones': access.visible(zones),
-            'member_count': len(access.visible(members)),
-            'flow_count': all_flows.restrict(user, 'view').count(),
-            'remote_accesses': access.visible(remote_accesses),
-            'checklist': documentation.checklist(instance, members, zones, routes, remote_accesses, access),
-            # What this system needs: targets of its production flows.
-            'dependencies': [
-                flow.target for flow in DataFlow.objects.restrict(user, 'view').filter(
-                    flows_at_systems_q([instance], ends=('source',)), needed_for_production=True,
-                ).prefetch_related('target')
-            ],
-            'findings': findings.as_rows(
-                [(instance, key, '') for key in findings.system_findings(instance)]
-                + [
-                    (flow, key, detail)
-                    for flow in access.visible(flows)
-                    for key, detail in findings.flow_findings(routes[flow], access.name)
-                ]
+            'picture': draw(plan, access, [member.object for member in found]),
+            'open_items': still_open.items(instance, plan, found, access),
+            'members': found,
+            'has_inside': any(member.inside for member in found),
+            'has_nat': any(member.nat for member in found),
+            'zones': sorted(
+                access.visible(resolver.system_zones(instance.pk)), key=lambda zone: (zone.level_rank, zone.name),
             ),
+            'internal_prefixes': internal_prefixes,
+            'contacts': _contacts_by_role(instance, user),
         }
-
-
-@register_model_view(OTSystem, 'add', detail=False)
-@register_model_view(OTSystem, 'edit')
-class OTSystemEditView(generic.ObjectEditView):
-    queryset = OTSystem.objects.all()
-    form = forms.OTSystemForm
 
 
 @register_model_view(OTSystem, 'delete')
@@ -257,196 +251,6 @@ class OTSystemBulkDeleteView(generic.BulkDeleteView):
     queryset = OTSystem.objects.all()
     filterset = filtersets.OTSystemFilterSet
     table = tables.OTSystemTable
-
-
-def _member_count(system):
-    return system.device_memberships.count() + system.vm_memberships.count()
-
-
-@register_model_view(OTSystem, 'members', path='network')
-class OTSystemMembersView(generic.ObjectView):
-    """
-    The Network tab: each member with its role, addresses and zone, and the
-    system's NAT, as far as the user may view them.
-    """
-    queryset = OTSystem.objects.all()
-    template_name = 'netbox_ot/otsystem_members.html'
-    tab = ViewTab(label=gettext_lazy('Network'), badge=_member_count, weight=500)
-
-    def get_extra_context(self, request, instance):
-        user = request.user
-        resolver, access = ZoneResolver(), Access(user)
-        members = [
-            *instance.devices.restrict(user, 'view').select_related('role', 'device_type__manufacturer', 'platform'),
-            *instance.virtual_machines.restrict(user, 'view').select_related('role', 'platform'),
-        ]
-        device_ids = [m.pk for m in members if m._meta.model_name == 'device']
-        vm_ids = [m.pk for m in members if m._meta.model_name == 'virtualmachine']
-        resolver.prime(device_ids=device_ids, vm_ids=vm_ids)
-        viewable_ips = IPAddress.objects.restrict(user, 'view')
-        addresses = viewable_ips.filter(interface__device_id__in=device_ids).select_related('vrf', 'nat_inside')
-        vm_addresses = viewable_ips.filter(vminterface__virtual_machine_id__in=vm_ids).select_related('vrf')
-        by_member = {}
-        for ip in addresses.prefetch_related('assigned_object'):
-            by_member.setdefault(('device', ip.assigned_object.device_id), []).append(ip)
-        for ip in vm_addresses.prefetch_related('assigned_object'):
-            by_member.setdefault(('virtualmachine', ip.assigned_object.virtual_machine_id), []).append(ip)
-
-        def internal(ip):
-            return bool(instance.internal_network_id) and ip.vrf_id == instance.internal_network_id
-
-        rows = []
-        for member in members:
-            ips = by_member.get((member._meta.model_name, member.pk), [])
-            rows.append({
-                'object': member,
-                'internal': [ip for ip in ips if internal(ip)],
-                'plant': [ip for ip in ips if not internal(ip)],
-                'zones': sorted(
-                    access.visible(resolver.zones_of(member)), key=lambda zone: (zone.level_rank, zone.name),
-                ),
-                'is_gateway': member.pk == instance.gateway_id and member._meta.model_name == 'device',
-            })
-        # 1:1 NAT: plant addresses whose "NAT (inside)" is one of the members' internal addresses.
-        member_ips = [ip.pk for ips in by_member.values() for ip in ips]
-        nat = viewable_ips.filter(nat_inside_id__in=member_ips).select_related('nat_inside', 'vrf')
-        return {
-            'rows': rows,
-            'nat': nat,
-            'internal_prefixes': Prefix.objects.restrict(user, 'view').filter(vrf=instance.internal_network)
-            if instance.internal_network_id else Prefix.objects.none(),
-        }
-
-
-@register_model_view(OTSystem, 'topology')
-class OTSystemTopologyView(generic.ObjectView):
-    queryset = OTSystem.objects.all()
-    template_name = 'netbox_ot/otsystem_topology.html'
-    tab = ViewTab(label=gettext_lazy('Topology'), weight=510)
-
-    def get_extra_context(self, request, instance):
-        return {'topology': topology.system_topology(instance, Access(request.user))}
-
-
-@register_model_view(OTSystem, 'flows', path='data-flows')
-class OTSystemFlowsView(generic.ObjectChildrenView):
-    queryset = OTSystem.objects.all()
-    child_model = DataFlow
-    table = tables.DataFlowTable
-    filterset = filtersets.DataFlowFilterSet
-    filterset_form = forms.DataFlowFilterForm
-    template_name = 'netbox_ot/otsystem_flows.html'
-    tab = ViewTab(
-        label=gettext_lazy('Data flows'), weight=520, permission='netbox_ot.view_dataflow',
-        badge=lambda system: DataFlow.objects.filter(flows_at_systems_q([system])).count(),
-    )
-
-    def get_children(self, request, parent):
-        return DataFlow.objects.restrict(request.user, 'view').filter(
-            flows_at_systems_q([parent]),
-        ).select_related('target_address', 'protocol').prefetch_related('source', 'target', 'via', 'tags')
-
-    def get_extra_context(self, request, instance):
-        return {'system_type': ContentType.objects.get_for_model(OTSystem)}
-
-
-def remote_access_flows(systems):
-    """Data flows with the remote access purpose at the systems or their members."""
-    return DataFlow.objects.filter(flows_at_systems_q(systems), purpose=PurposeChoices.REMOTE_ACCESS)
-
-
-@register_model_view(OTSystem, 'remote_access', path='remote-access')
-class OTSystemRemoteAccessView(generic.ObjectChildrenView):
-    """Remote access is a data flow with that purpose; this tab lists the system's."""
-    queryset = OTSystem.objects.all()
-    child_model = DataFlow
-    table = tables.RemoteAccessTable
-    filterset = filtersets.DataFlowFilterSet
-    filterset_form = forms.DataFlowFilterForm
-    template_name = 'netbox_ot/otsystem_remoteaccess.html'
-    tab = ViewTab(
-        label=gettext_lazy('Remote access'), weight=530, permission='netbox_ot.view_dataflow',
-        badge=lambda system: remote_access_flows([system]).count(),
-    )
-
-    def get_children(self, request, parent):
-        return remote_access_flows([parent]).restrict(request.user, 'view').select_related(
-            'target_address', 'protocol',
-        ).prefetch_related('source', 'target', 'via', 'tags')
-
-    def get_extra_context(self, request, instance):
-        return {'system_type': ContentType.objects.get_for_model(OTSystem)}
-
-
-class InternalNetworkView(ConditionalLoginRequiredMixin, View):
-    """
-    Create internal network: the VRF, its prefix and the prefix's zone in one
-    step, and set it as the system's internal network. Reused machine
-    addresses stay apart because each machine gets its own VRF.
-    """
-    template_name = 'netbox_ot/internal_network.html'
-
-    def _allowed(self, request, system):
-        user = request.user
-        return all((
-            user.has_perm('netbox_ot.change_otsystem', system),
-            user.has_perm('ipam.add_vrf'),
-            user.has_perm('ipam.add_prefix'),
-        ))
-
-    def get(self, request, pk):
-        system = get_object_or_404(OTSystem.objects.restrict(request.user, 'view'), pk=pk)
-        if not self._allowed(request, system):
-            return HttpResponseForbidden()
-        zones = Access(request.user).visible(ZoneResolver().zones_of(system))
-        form = forms.InternalNetworkForm(initial={
-            'vrf_name': f'{system.name}-internal',
-            'zone': zones[0].pk if len(zones) == 1 else None,
-        })
-        return render(request, self.template_name, {'object': system, 'form': form})
-
-    def post(self, request, pk):
-        system = get_object_or_404(OTSystem.objects.restrict(request.user, 'view'), pk=pk)
-        if not self._allowed(request, system):
-            return HttpResponseForbidden()
-        form = forms.InternalNetworkForm(request.POST)
-        if not form.is_valid():
-            return render(request, self.template_name, {'object': system, 'form': form})
-        zone = form.cleaned_data['zone']
-        if zone and not request.user.has_perm('netbox_ot.change_zone', zone):
-            form.add_error('zone', _('You may not change this zone.'))
-            return render(request, self.template_name, {'object': system, 'form': form})
-        try:
-            vrf, prefix = self._create(request.user, system, zone, form.cleaned_data)
-        except PermissionsViolation:
-            form.add_error(None, _('Your permissions do not allow a VRF or prefix like this.'))
-            return render(request, self.template_name, {'object': system, 'form': form})
-        messages.success(request, _('Created VRF {vrf} with prefix {prefix}.').format(vrf=vrf, prefix=prefix))
-        return redirect(system.get_absolute_url())
-
-    @staticmethod
-    def _create(user, system, zone, data):
-        """Make the VRF and prefix and link them; returns both."""
-        with transaction.atomic():
-            vrf = VRF(name=data['vrf_name'], description=_('Internal network of {system}').format(
-                system=system.name,
-            ))
-            vrf.full_clean()
-            vrf.save()
-            prefix = Prefix(prefix=data['prefix'], vrf=vrf, scope=system.location or system.site)
-            prefix.full_clean()
-            prefix.save()
-            if zone:
-                zone.snapshot()
-                zone.prefixes.add(prefix)
-            system.snapshot()
-            system.internal_network = vrf
-            system.save()
-            _check_result(
-                user, ('ipam.add_vrf', vrf), ('ipam.add_prefix', prefix), ('netbox_ot.change_otsystem', system),
-                *([('netbox_ot.change_zone', zone)] if zone else []),
-            )
-        return vrf, prefix
 
 
 #
@@ -488,10 +292,10 @@ class ZoneView(generic.ObjectView):
         in_zone = [system for system in systems if instance in resolver.system_zones(system.pk)]
         system_table = tables.OTSystemTable(in_zone, exclude=('pk',), orderable=False)
         prefixes = instance.prefixes.restrict(request.user, 'view').select_related('vrf')
-        # Findings about this zone's doors: conduits that skip the DMZ.
+        # Findings about this zone's doors.
         rows = [
-            (conduit, findings.CONDUIT_SKIPS_LEVEL, '')
-            for conduit in conduits.select_related('zone_a', 'zone_b') if skips_level(conduit)
+            (conduit, key, '')
+            for conduit in conduits.select_related('zone_a', 'zone_b') for key in findings.conduit_findings(conduit)
         ]
         return {
             'conduit_table': conduit_table, 'system_table': system_table, 'prefixes': prefixes,
@@ -505,26 +309,15 @@ class StarterZonesView(ConditionalLoginRequiredMixin, View):
     Each is an ordinary zone to rename or delete; zones whose name is taken
     are skipped.
     """
-    ZONES = (
-        (gettext_lazy('Internet'), ZoneLevelChoices.OUTSIDE),
-        (gettext_lazy('Enterprise'), '4'),
-        (gettext_lazy('Industrial DMZ'), ZoneLevelChoices.DMZ),
-        (gettext_lazy('Site operations'), '3'),
-        (gettext_lazy('Area control'), '2'),
-    )
-
     def post(self, request):
         if not request.user.has_perm('netbox_ot.add_zone'):
             return HttpResponseForbidden()
-        created = []
+        created = starters.missing_zones()
         try:
             with transaction.atomic():
-                for name, level in self.ZONES:
-                    if not Zone.objects.filter(name=str(name)).exists():
-                        zone = Zone(name=str(name), level=level)
-                        zone.full_clean()
-                        zone.save()
-                        created.append(zone)
+                for zone in created:
+                    zone.full_clean()
+                    zone.save()
                 _check_result(request.user, *(('netbox_ot.add_zone', zone) for zone in created))
         except PermissionsViolation:
             messages.error(request, _('Your permissions do not allow all of the starter zones.'))
@@ -599,9 +392,9 @@ class ConduitView(generic.ObjectView):
         # Every flow whose confirmed path passes this conduit: what a firewall owner reviews.
         flows = DataFlow.objects.restrict(request.user, 'view').filter(path__contains=[instance.pk])
         flow_table = tables.DataFlowTable(
-            flows.prefetch_related('source', 'target', 'via'), exclude=('pk',), orderable=False,
+            with_ends(flows), exclude=('pk',), orderable=False,
         )
-        rows = [(instance, findings.CONDUIT_SKIPS_LEVEL, '')] if skips_level(instance) else []
+        rows = [(instance, key, '') for key in findings.conduit_findings(instance)]
         return {
             'flow_table': flow_table,
             'enforced_by': instance.enforced_by.restrict(request.user, 'view'),
@@ -649,17 +442,36 @@ class ConduitBulkDeleteView(generic.BulkDeleteView):
 @register_model_view(DataFlow, 'list', path='', detail=False)
 class DataFlowListView(IntroListView):
     intro = gettext_lazy('A data flow reads as "source talks to target over a protocol, for a purpose".')
-    queryset = DataFlow.objects.select_related('protocol', 'target_address').prefetch_related(
-        'source', 'target', 'via', 'tags',
-    )
+    template_name = 'netbox_ot/dataflow_list.html'
+    queryset = with_ends(DataFlow.objects.all()).prefetch_related('tags')
     filterset = filtersets.DataFlowFilterSet
     filterset_form = forms.DataFlowFilterForm
     table = tables.DataFlowTable
 
+    def get_extra_context(self, request):
+        flows = DataFlow.objects.restrict(request.user, 'view')
+        shown = {key: value for key, value in request.GET.items() if value}
+        # A tab is open when the address holds its filter and nothing else.
+        tabs = (
+            ('', _('All'), {}, flows.count()),
+            ('remote', _('Remote Access'), {'purpose': PurposeChoices.REMOTE_ACCESS},
+             flows.filter(purpose=PurposeChoices.REMOTE_ACCESS).count()),
+            ('attention', _('Needs Attention'), {'attention': 'true'},
+             filtersets.DataFlowFilterSet({'attention': True}, flows).qs.count()),
+        )
+        current = next((params for _name, _label, params, _count in tabs[1:] if params.items() <= shown.items()), {})
+        return {
+            **super().get_extra_context(request),
+            'flow_tabs': [
+                {'label': label, 'url': f'?{urlencode(params)}', 'count': count, 'is_open': params == current}
+                for _name, label, params, count in tabs
+            ],
+        }
+
 
 @register_model_view(DataFlow)
 class DataFlowView(generic.ObjectView):
-    queryset = DataFlow.objects.select_related('target_address', 'protocol')
+    queryset = with_ends(DataFlow.objects.all())
 
     def get_extra_context(self, request, instance):
         resolver, access = ZoneResolver(), Access(request.user)
@@ -672,7 +484,7 @@ class DataFlowView(generic.ObjectView):
             'steps': visible_steps(path_steps(route.legs(), instance.via), access),
             'add_conduit_url': add_conduit_url(route, instance, access),
             'findings': findings.as_rows([
-                (instance, key, detail) for key, detail in findings.flow_findings(route, access.name)
+                (instance, key, detail) for key, detail in findings.flow_findings(instance, route, access.name)
             ]),
             'contacts': _contacts_by_role(instance, request.user),
         }
@@ -825,9 +637,7 @@ class MemberFlowsView(generic.ObjectChildrenView):
     )
 
     def get_children(self, request, parent):
-        return DataFlow.objects.restrict(request.user, 'view').filter(flows_at_q(parent)).select_related(
-            'protocol', 'target_address',
-        ).prefetch_related('source', 'target', 'via', 'tags')
+        return with_ends(DataFlow.objects.restrict(request.user, 'view').filter(flows_at_q(parent)))
 
     def get_extra_context(self, request, instance):
         return {'object_type': ContentType.objects.get_for_model(instance)}
@@ -844,7 +654,7 @@ class VirtualMachineFlowsView(MemberFlowsView):
 
 
 class AddToSystemView(ConditionalLoginRequiredMixin, View):
-    """Add to OT system, from a device or VM that belongs to none."""
+    """Add to OT system, from a device or VM."""
     model = None
     template_name = 'netbox_ot/add_to_system.html'
 
@@ -865,9 +675,6 @@ class AddToSystemView(ConditionalLoginRequiredMixin, View):
         system = form.cleaned_data['system']
         if not request.user.has_perm('netbox_ot.change_otsystem', system):
             return HttpResponseForbidden()
-        if public.system_of(obj):
-            messages.error(request, _('{obj} already belongs to an OT system.').format(obj=obj))
-            return redirect(obj.get_absolute_url())
         system.snapshot()
         members = system.devices if isinstance(obj, Device) else system.virtual_machines
         members.add(obj)
@@ -975,13 +782,4 @@ class LocationOTSystemsView(generic.ObjectChildrenView):
 
     def get_extra_context(self, request, instance):
         systems = list(_systems_at(instance).restrict(request.user, 'view'))
-        zone_map = topology.zone_map(Access(request.user), systems)
-        # Only the zones these systems are in, and the crossings of their own flows.
-        zone_map['bands'] = [band for band in zone_map['bands'] if band.systems]
-        zones = {band.zone.pk for band in zone_map['bands']}
-        zone_map['skipping'] = [conduit for conduit in zone_map['skipping'] if conduit.zone_ids & zones]
-        own = set()
-        if systems:
-            own = set(DataFlow.objects.filter(flows_at_systems_q(systems)).values_list('pk', flat=True))
-        zone_map['crossings'] = [row for row in zone_map['crossings'] if row.object.pk in own]
-        return {'zone_map': zone_map}
+        return {'zone_map': plant.zone_map(Access(request.user), systems)}

@@ -1,0 +1,23 @@
+{% load i18n %}
+{% comment %}How a finding is fixed in the list, or where to go on (reports.FindingRow).{% endcomment %}
+{% if row.fix %}
+  <form method="post" hx-post="{{ request.get_full_path }}" class="d-flex flex-wrap gap-2 align-items-start">
+    {% csrf_token %}
+    <input type="hidden" name="key" value="{{ row.finding.key }}">
+    <input type="hidden" name="pk" value="{{ row.finding.object.pk }}">
+    {% if row.fix == 'confirm' %}
+      <button type="submit" class="btn btn-outline-primary"><i class="mdi mdi-check" aria-hidden="true"></i> {% trans "Confirm Path" %}</button>
+    {% else %}
+      {% if row.fix == 'jump_host' %}{% trans "Jump host in the DMZ" as label %}{% elif row.fix == 'firewall' %}{% trans "Find or add a firewall" as label %}{% else %}{% trans "Find or add a contact" as label %}{% endif %}
+      <div class="flex-fill"><input type="text" name="name" class="form-control" placeholder="{{ label }}" aria-label="{{ label }}" value="{{ row.typed.name|default:'' }}" autocomplete="off"></div>
+      {% if row.fix == 'jump_host' %}
+        <div class="flex-fill"><input type="text" name="address" class="form-control" placeholder="{% trans "Address, if it is new" %}" aria-label="{% trans "Address" %}" value="{{ row.typed.address|default:'' }}" autocomplete="off"></div>
+      {% endif %}
+      <button type="submit" class="btn btn-primary">{% trans "Save" %}</button>
+      {% if row.fix == 'firewall' %}<button type="submit" name="unfiltered" class="btn btn-outline-secondary">{% trans "No Firewall" %}</button>{% endif %}
+    {% endif %}
+  </form>
+  {% if row.refusal %}<div class="form-text text-danger" role="alert">{{ row.refusal }}</div>{% endif %}
+{% else %}
+  <a href="{{ row.link.1 }}" class="btn btn-outline-secondary">{{ row.link.0 }}</a>
+{% endif %}

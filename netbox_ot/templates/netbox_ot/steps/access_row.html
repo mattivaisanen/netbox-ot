@@ -1,0 +1,7 @@
+{% url 'plugins:netbox_ot:otsystem_connection_row' pk=object.pk kind='access' as row_url %}
+<tr{% if add %} hx-get="{{ row_url }}" hx-trigger="input once" hx-target="closest tbody" hx-swap="beforeend"{% endif %}>
+  {% include 'netbox_ot/steps/ends.html' %}
+  <td>{% include 'netbox_ot/steps/cell.html' with field=row.access_method %}</td>
+  <td>{{ row.port.as_hidden }}{% include 'netbox_ot/steps/cell.html' with field=row.access_enabled %}</td>
+  <td class="w-1 align-middle">{% include 'netbox_ot/steps/remove_row.html' with url=row_url %}</td>
+</tr>

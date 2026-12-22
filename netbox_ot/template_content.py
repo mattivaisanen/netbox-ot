@@ -8,7 +8,7 @@ page a person is already on:
 - prefix: its zone with Set zone, and the system whose internal network it
   is in; the prefix list gets a Set zone button for the prefixes it shows;
 - VRF: the systems using it as their internal network;
-- location: an Add OT system button, and an "OT systems" tab
+- location: a Document a system button, and an "OT systems" tab
   (views.LocationOTSystemsView);
 - the plugin's own zone list, while empty: Create starter zones.
 """
@@ -51,14 +51,14 @@ class MemberCard(PluginTemplateExtension):
         obj = self.context['object']
         user = self.context['request'].user
         access = Access(user)
-        system = access.shown(public.system_of(obj))
+        systems = access.visible(public.systems_of(obj))
         zones = sorted(access.visible(ZoneResolver().zones_of(obj)), key=str)
         is_device = obj._meta.model_name == 'device'
         conduits = list(Conduit.objects.restrict(user, 'view').filter(enforced_by=obj)) if is_device else []
-        if system is None and not zones and not conduits:
+        if not (systems or zones or conduits):
             return ''
         add_to_system_url = add_conduit_url = None
-        if system is None and user.has_perm('netbox_ot.change_otsystem'):
+        if user.has_perm('netbox_ot.change_otsystem'):
             add_to_system_url = reverse(f'plugins:netbox_ot:{obj._meta.model_name}_add_to_system', args=[obj.pk])
         # A device with addresses in two zones sits on a zone boundary: likely a firewall.
         if is_device and (len(zones) > 1 or conduits) and user.has_perm('netbox_ot.add_conduit'):
@@ -67,7 +67,7 @@ class MemberCard(PluginTemplateExtension):
                 params.update(zone_a=zones[0].pk, zone_b=zones[1].pk)
             add_conduit_url = _url('conduit_add', **params)
         return self.render(TEMPLATE, extra_context={
-            'system': system, 'zones': zones, 'conduits': conduits,
+            'member_of': systems, 'zones': zones, 'conduits': conduits,
             'add_to_system_url': add_to_system_url, 'add_conduit_url': add_conduit_url,
         })
 
@@ -122,7 +122,7 @@ class VRFCard(PluginTemplateExtension):
 
 
 class LocationButtons(PluginTemplateExtension):
-    """Add OT system, with the site and location filled in."""
+    """Document a system, with the site and location filled in."""
     models = ['dcim.location']
 
     def buttons(self):
@@ -130,7 +130,7 @@ class LocationButtons(PluginTemplateExtension):
             return ''
         location = self.context['object']
         url = _url('otsystem_add', site=location.site_id, location=location.pk, return_url=location.get_absolute_url())
-        return _button(url, _('Add OT System'))
+        return _button(url, _('Document a System'))
 
 
 class StarterZonesButton(PluginTemplateExtension):

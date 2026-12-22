@@ -2,7 +2,7 @@
 from django.test import TestCase
 from django.urls import reverse
 
-from ipam.models import VRF
+from dcim.models import Device
 from tenancy.models import Contact, ContactAssignment, ContactRole
 
 from ..models import Conduit, OTSystem, Zone
@@ -25,11 +25,11 @@ class AccessTests(TestCase):
         self.names = ('SRV', 'M1-PLC', 'M1-GW', '192.168.214.', 'Cell', 'Operations', 'FW-7', 'NTP', 'Pat Example')
 
     def system_pages(self):
-        for name in ('otsystem', 'otsystem_members', 'otsystem_topology'):
-            yield reverse(f'plugins:netbox_ot:{name}', kwargs={'pk': self.plant.machine.pk})
+        for step in ('', '_edit', '_devices', '_connections', '_people', '_check'):
+            yield reverse(f'plugins:netbox_ot:otsystem{step}', kwargs={'pk': self.plant.machine.pk})
 
-    def test_system_pages_with_view_on_systems_only(self):
-        self.client.force_login(make_user('limited', 'netbox_ot.view_otsystem'))
+    def test_system_page_and_steps_with_permission_on_systems_only(self):
+        self.client.force_login(make_user('limited', 'netbox_ot.view_otsystem', 'netbox_ot.change_otsystem'))
         for url in self.system_pages():
             response = self.client.get(url)
             self.assertContains(response, 'M1')
@@ -50,7 +50,7 @@ class AccessTests(TestCase):
             for name in ('Cell', 'Operations', 'FW-7'):
                 self.assertNotContains(response, name)
 
-    def test_topology_and_location_map_follow_constraints(self):
+    def test_plant_and_location_map_follow_constraints(self):
         location = self.plant.site.locations.create(name='Hall', slug='hall')
         OTSystem.objects.filter(pk=self.plant.machine.pk).update(location=location)
         user = make_user(
@@ -60,7 +60,7 @@ class AccessTests(TestCase):
         grant(user, 'netbox_ot.view_zone', constraints={'name': 'Cell'})
         self.client.force_login(user)
         for url in (
-            reverse('plugins:netbox_ot:topology'), reverse('dcim:location_ot_systems', kwargs={'pk': location.pk}),
+            reverse('plugins:netbox_ot:plant'), reverse('dcim:location_ot_systems', kwargs={'pk': location.pk}),
         ):
             response = self.client.get(url)
             self.assertContains(response, 'Cell')
@@ -87,13 +87,24 @@ class AccessTests(TestCase):
         self.assertRedirects(response, f'{prefixes}?q=10.')
 
     def test_new_objects_must_fit_the_permission(self):
-        user = make_user('limited', 'netbox_ot.view_otsystem', 'netbox_ot.change_otsystem', 'ipam.add_prefix')
-        grant(user, 'ipam.add_vrf', constraints={'name__startswith': 'OT-'})
+        user = make_user('limited', 'netbox_ot.view_otsystem', 'netbox_ot.change_otsystem', 'dcim.view_site')
+        for model in ('manufacturer', 'devicetype', 'devicerole'):
+            grant(user, f'dcim.add_{model}')
+        grant(user, 'dcim.add_device', constraints={'name__startswith': 'OT-'})
         self.client.force_login(user)
-        url = reverse('plugins:netbox_ot:otsystem_internal_network', kwargs={'pk': self.plant.machine.pk})
-        for name, created in (('Office', False), ('OT-M1', True)):
-            self.client.post(url, {'vrf_name': name, 'prefix': '192.168.10.0/24'})
-            self.assertEqual(VRF.objects.filter(name=name).exists(), created)
+        system = OTSystem.objects.create(name='M2', site=self.plant.site)
+        url = reverse('plugins:netbox_ot:otsystem_devices', kwargs={'pk': system.pk})
+        for name, created in (('OFFICE-PC', False), ('OT-HMI', True)):
+            self.client.post(url, {'device-name': name, 'device-role': 'HMI', '_continue': ''})
+            self.assertEqual(Device.objects.filter(name=name).exists(), created, name)
+
+    def test_findings_offer_only_fixes_the_user_may_do(self):
+        permissions = ['netbox_ot.view_otsystem', 'netbox_ot.view_dataflow']
+        OTSystem.objects.create(name='M2', site=self.plant.site)
+        url = reverse('plugins:netbox_ot:report_findings')
+        for name, more, fixes in (('viewer', (), set()), ('owner', ('tenancy.add_contactassignment',), {'owner'})):
+            self.client.force_login(make_user(name, *permissions, *more))
+            self.assertEqual({row.fix for row in self.client.get(url).context['rows']} - {''}, fixes)
 
     def test_edit_link_asks_for_permission_first(self):
         access = flow(None, self.plant.gateway, source_external='Vendor', purpose='remote_access')

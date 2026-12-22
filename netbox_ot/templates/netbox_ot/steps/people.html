@@ -1,0 +1,40 @@
+{% extends 'netbox_ot/steps/step.html' %}
+{% load form_helpers helpers i18n %}
+
+{% block question %}{% trans "Who looks after it?" %}{% endblock %}
+{% block explanation %}{% trans "Teams work best, because people change jobs. A name that is not in Contacts yet is added when you save." %}{% endblock %}
+
+{% block fields %}
+  {% include 'netbox_ot/steps/suggestions.html' with id='ot-contacts' kind='contacts' %}
+  <div class="card">
+    <h2 class="card-header">{% trans "People" %}</h2>
+    <div class="card-body">
+      {% for row in contact_rows %}
+        <div class="row mb-3">
+          <div class="col-sm-3 text-lg-end">
+            <label class="col-form-label" for="{{ row.contact.id_for_label }}">{{ row.about }}</label>
+          </div>
+          <div class="col">
+            {{ row.role }}
+            {% for assignment, removed in row.assignments %}
+              <div class="d-flex align-items-center gap-3 mb-2">
+                <span>{{ assignment.contact|linkify }}</span>
+                <label class="form-check form-check-inline mb-0">
+                  <input type="checkbox" class="form-check-input" name="remove" value="{{ assignment.pk }}"{% if removed %} checked{% endif %}>
+                  <span class="form-check-label">{% trans "Remove" %}</span>
+                </label>
+              </div>
+            {% endfor %}
+            {% include 'netbox_ot/steps/cell.html' with field=row.contact %}
+          </div>
+        </div>
+      {% empty %}
+        <span class="text-secondary">{% trans "NetBox has no contact roles for this, such as System owner. Add them under Organization, Contact Roles." %}</span>
+      {% endfor %}
+    </div>
+  </div>
+  <div class="card">
+    <h2 class="card-header">{% trans "Notes" %}</h2>
+    <div class="card-body">{% render_form notes_form %}</div>
+  </div>
+{% endblock %}

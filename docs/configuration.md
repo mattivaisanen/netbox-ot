@@ -26,7 +26,8 @@ plugin starts with a common set (production machine, material handling,
 control system, server or application; OPC UA, Modbus TCP, S7, EtherNet/IP,
 MQTT, SMB, FTP, HTTPS, RDP, VNC, SSH, NTP, IPsec, OpenVPN, and TCP (other)
 and UDP (other) for applications with their own protocol on a port of their
-own; give that port on the data flow).
+own; give that port on the data flow; USB stick, Serial and Fieldbus for
+what the network doesn't carry).
 
 The lists below can be replaced or extended with NetBox's `FIELD_CHOICES`
 setting, so a plant can use its own terms. Add `+` to the key to extend the
@@ -35,7 +36,7 @@ list instead of replacing it.
 | Key | List |
 |---|---|
 | `netbox_ot.OTSystem.status` | System status |
-| `netbox_ot.Zone.level` | Zone levels, top down (the zone map draws them in this order). Keep `outside`: ends given by name are in those zones. Only `outside`, `5`, `4`, `dmz` and `0` to `3` are used by the Purdue checks. |
+| `netbox_ot.Zone.level` | Zone levels, top down (the zone map draws them in this order). Keep `outside`: it is suggested for whoever comes in by remote access. Only `outside`, `5`, `4`, `dmz` and `0` to `3` are used by the Purdue checks. |
 | `netbox_ot.DataFlow.purpose` | Purposes (keep `remote_access`: those flows are the remote access list) |
 | `netbox_ot.DataFlow.access_method` | Remote access methods |
 

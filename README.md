@@ -10,23 +10,22 @@ auditor's questions about it.
 
 ## What it does
 
-- **OT systems**: one record per machine or application, with its devices,
-  contacts, operating notes and recovery notes. A name is enough to start.
-- **What Is Documented**: a checklist on each system that shows what is
-  still missing.
-- **Zones**: networks that share a level of protection. A device's zone
-  follows from its IP addresses.
-- **Conduits**: the firewall crossings between zones.
-- **Data flows**: who connects to whom, over which protocol, and why.
-- **Paths**: the conduits each flow passes, suggested by the plugin and
-  confirmed by a person.
+- **Document a system in five steps**: what it is, what it is made of, what
+  it talks to, who looks after it, and a check at the end. A name is enough
+  to start, and every step can be left open.
+- **Add what is missing on the way**: a device, address, network, zone,
+  firewall or contact NetBox doesn't have yet is made where you type it.
+- **One page per system**: its connections drawn through the zones and
+  firewalls they pass, its devices, contacts and notes, and what is still
+  open.
+- **The next machine is quicker**: carry the location over, or copy roles,
+  connections and contacts from a similar one.
+- **Every kind of connection**: over the network, serial or fieldbus, or
+  carried by hand.
 - **Remote access**: every way in from outside, how it is switched on and
   who uses it.
-- **Create Internal Network**: a separate VRF for each machine's own LAN, so
-  machines can reuse the same addresses.
-- **Topology**: a picture of each system and a zone map of the plant.
-- **Findings and audit report**: what needs attention, and a printable
-  report per site or zone.
+- **The plant as a whole**: a zone map, a findings list where each line is
+  fixed on the spot, and a printable audit report per site or zone.
 - **On NetBox's own pages**: OT details and shortcuts on devices, virtual
   machines, prefixes, VRFs and locations.
 

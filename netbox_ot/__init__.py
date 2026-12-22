@@ -9,8 +9,8 @@ from netbox.plugins import PluginConfig
 class NetBoxOTConfig(PluginConfig):
     name = 'netbox_ot'
     verbose_name = 'OT'
-    description = 'OT systems, zones, conduits, data flows and remote access, with reports and topology views.'
-    version = '0.1.0'
+    description = 'OT systems, zones, conduits, data flows and remote access, with findings and an audit report.'
+    version = '0.2.0b1'
     author = 'Matti'
     base_url = 'ot'
     # The oldest NetBox release the tests run on.
@@ -34,6 +34,7 @@ class NetBoxOTConfig(PluginConfig):
 
         # settings registers the settings check, views the Location tab.
         from . import settings, signals, views  # noqa: F401
+        from .steps import system  # noqa: F401
         signals.connect(self)
 
 

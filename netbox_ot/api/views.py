@@ -1,7 +1,7 @@
 from netbox.api.viewsets import NetBoxModelViewSet
 
 from .. import filtersets
-from ..models import Conduit, DataFlow, OTSystem, Protocol, SystemKind, Zone
+from ..models import Conduit, DataFlow, OTSystem, Protocol, SystemKind, Zone, with_ends
 from . import serializers
 
 
@@ -38,8 +38,6 @@ class ConduitViewSet(NetBoxModelViewSet):
 
 
 class DataFlowViewSet(NetBoxModelViewSet):
-    queryset = DataFlow.objects.select_related('protocol', 'target_address').prefetch_related(
-        'source', 'target', 'via', 'tags',
-    )
+    queryset = with_ends(DataFlow.objects.all()).prefetch_related('tags')
     serializer_class = serializers.DataFlowSerializer
     filterset_class = filtersets.DataFlowFilterSet

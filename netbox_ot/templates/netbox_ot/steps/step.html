@@ -1,0 +1,73 @@
+{% extends 'generic/_base.html' %}
+{% load helpers i18n %}
+{% comment %}
+A step in documenting an OT system (steps/). The bar with steps holds submit
+buttons, so going to another step saves this one first.
+
+Blocks: question, explanation, fields, step_buttons.
+{% endcomment %}
+
+{% block page-header %}
+  {% if object.pk %}
+    <div class="container-fluid mt-2">
+      <ol class="breadcrumb" aria-label="breadcrumbs">
+        <li class="breadcrumb-item"><a href="{% url 'plugins:netbox_ot:otsystem_list' %}">{% trans "OT Systems" %}</a></li>
+        <li class="breadcrumb-item"><a href="{% url 'plugins:netbox_ot:otsystem_list' %}?site_id={{ object.site_id }}">{{ object.site }}</a></li>
+        {% if object.location %}
+          <li class="breadcrumb-item"><a href="{% url 'plugins:netbox_ot:otsystem_list' %}?location_id={{ object.location_id }}">{{ object.location }}</a></li>
+        {% endif %}
+        <li class="breadcrumb-item"><a href="{{ object.get_absolute_url }}">{{ object }}</a></li>
+      </ol>
+    </div>
+  {% endif %}
+  {{ block.super }}
+{% endblock %}
+
+{% block title %}{% if object.pk %}{{ object }}{% else %}{% trans "Document a System" %}{% endif %}{% endblock %}
+
+{% block tabs %}
+  {# What Enter does: the same as the main button. It comes first, since browsers press the first button. #}
+  <button type="submit" form="ot-step" name="_continue" class="visually-hidden" tabindex="-1" aria-hidden="true"></button>
+  <ul class="nav nav-tabs">
+    {% for item in steps %}
+      <li class="nav-item">
+        <button type="submit" form="ot-step" name="_goto" value="{{ item.name }}"
+          class="nav-link{% if item == step %} active{% endif %}"
+          {% if item == step %}aria-current="step"{% endif %}
+          {% if not saved_before and item != step %}disabled{% endif %}>
+          {{ forloop.counter }}. {{ item.label }}
+        </button>
+      </li>
+    {% endfor %}
+  </ul>
+{% endblock %}
+
+{% block content %}
+  <form id="ot-step" method="post" class="object-edit--with-sticky-actions" autocomplete="off" data-disable-on-submit>
+    {% csrf_token %}
+    <div class="mb-3">
+      <h2 class="mb-1">{% block question %}{% endblock %}</h2>
+      <div class="text-secondary">{% block explanation %}{% endblock %}</div>
+    </div>
+    {% for problem in problems %}
+      <div class="alert alert-danger" role="alert">{{ problem }}</div>
+    {% endfor %}
+    {% block fields %}{% endblock %}
+    <div class="sticky-actions sticky-actions-footer d-print-none" data-sticky-position="full" data-sticky-when="always">
+      <div class="btn-list">
+        {% block step_buttons %}
+          <button type="submit" name="_finish" class="btn btn-outline-primary">{% trans "Save and Finish" %}</button>
+          {% if next_step %}
+            <button type="submit" name="_continue" class="btn btn-primary">
+              {% blocktrans trimmed with step=next_step.label %}Save and Continue: {{ step }}{% endblocktrans %}
+            </button>
+          {% endif %}
+        {% endblock %}
+      </div>
+    </div>
+  </form>
+{% endblock %}
+
+{% block modals %}
+  {% include 'inc/htmx_modal.html' with size='lg' %}
+{% endblock %}

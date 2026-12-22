@@ -1,0 +1,50 @@
+{% extends 'netbox_ot/steps/step.html' %}
+{% load i18n %}
+
+{% block question %}{% trans "What does it talk to?" %}{% endblock %}
+{% block explanation %}{% blocktrans trimmed %}One line for each connection. The side that opens it comes first; leave a side empty for {{ object }} as a whole. Leave out what stays inside the machine.{% endblocktrans %}{% endblock %}
+
+{% block fields %}
+  <datalist id="ot-protocols">{% for name in protocol_names %}<option value="{{ name }}"></option>{% endfor %}</datalist>
+  {% include 'netbox_ot/steps/suggestions.html' with id='ot-ends' kind='ends' %}
+  {% for ref in known %}<input type="hidden" name="known" value="{{ ref }}">{% endfor %}
+
+  <div id="ot-lines">
+    <div class="card">
+      <h2 class="card-header">{% trans "Connections" %}</h2>
+      <div class="table-responsive">
+        <table class="table">
+          <thead>
+            <tr>
+              <th class="w-25">{% trans "Who connects" %}</th><th class="w-25">{% trans "To what" %}</th><th>{% trans "Over" %}</th>
+              <th style="width: 8rem">{% trans "Port" %}</th><th style="min-width: 12rem">{% trans "What for" %}</th>
+              <th><span class="visually-hidden">{% trans "Remove" %}</span></th>
+            </tr>
+          </thead>
+          <tbody>{% for row in flow_rows %}{% include 'netbox_ot/steps/flow_row.html' with add=forloop.last %}{% endfor %}</tbody>
+        </table>
+      </div>
+    </div>
+    <div class="card">
+      <h2 class="card-header">{% trans "Remote Access" %}</h2>
+      <div class="table-responsive">
+        <table class="table">
+          <thead>
+            <tr>
+              <th class="w-25">{% trans "Who connects" %}</th><th class="w-25">{% trans "To what" %}</th><th>{% trans "Over" %}</th>
+              <th style="min-width: 12rem">{% trans "Way in" %}</th><th style="min-width: 12rem">{% trans "Switched on" %}</th>
+              <th><span class="visually-hidden">{% trans "Remove" %}</span></th>
+            </tr>
+          </thead>
+          <tbody>{% for row in access_rows %}{% include 'netbox_ot/steps/access_row.html' with add=forloop.last %}{% endfor %}</tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  {# Follows the names above, and asks only what the answers so far call for. #}
+  <div id="ot-names" hx-post="{% url 'plugins:netbox_ot:otsystem_names' pk=object.pk %}" hx-sync="this:replace"
+    hx-trigger="change from:#ot-lines target:.ot-end, change from:#ot-names">
+    {% include 'netbox_ot/steps/names.html' %}
+  </div>
+{% endblock %}

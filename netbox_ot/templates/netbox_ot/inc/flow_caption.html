@@ -1,0 +1,4 @@
+{% load i18n %}
+{% comment %}What a data flow is for, in half a sentence, linked to it.{% endcomment %}
+<a href="{{ flow.get_absolute_url }}">{{ flow.get_purpose_display }}</a>
+<span class="text-secondary">{% trans "over" %} {{ flow.protocol }}{% if flow.ports %} {{ flow.ports_display }}{% endif %}{% if flow.access_enabled %}, {{ flow.get_access_enabled_display|lower }}{% endif %}</span>

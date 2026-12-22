@@ -1,0 +1,18 @@
+{% extends 'generic/object_list.html' %}
+{% load i18n %}
+{% comment %}OT systems, with where to start while there are none.{% endcomment %}
+
+{% block content %}
+  {% if is_empty %}
+    <div class="card">
+      <div class="card-body">
+        <h2>{% trans "No systems are documented yet" %}</h2>
+        <p class="text-secondary">{% trans "Start with the machine you are standing next to. Its name is enough; devices, connections and people can follow later." %}</p>
+        {% if perms.netbox_ot.add_otsystem %}
+          <a href="{% url 'plugins:netbox_ot:otsystem_add' %}" class="btn btn-primary"><i class="mdi mdi-plus-thick" aria-hidden="true"></i> {% trans "Document a System" %}</a>
+        {% endif %}
+      </div>
+    </div>
+  {% endif %}
+  {{ block.super }}
+{% endblock %}

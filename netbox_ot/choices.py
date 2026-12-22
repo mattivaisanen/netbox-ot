@@ -28,17 +28,17 @@ class SystemStatusChoices(ChoiceSet):
 
 
 class CriticalityChoices(ChoiceSet):
-    """The same words as netbox-relationships uses."""
+    """The same words as netbox-relationships uses. Without colours: a critical system is not a problem."""
     LOW = 'low'
     MEDIUM = 'medium'
     HIGH = 'high'
     CRITICAL = 'critical'
 
     CHOICES = (
-        (LOW, _('Low'), 'gray'),
-        (MEDIUM, _('Medium'), 'blue'),
-        (HIGH, _('High'), 'orange'),
-        (CRITICAL, _('Critical'), 'red'),
+        (LOW, _('Low')),
+        (MEDIUM, _('Medium')),
+        (HIGH, _('High')),
+        (CRITICAL, _('Critical')),
     )
 
 
@@ -59,7 +59,7 @@ class ZoneLevelChoices(ChoiceSet):
     Purdue levels, top down, with Outside (the internet, a vendor's network)
     above them all. The zone map draws zones in this order, so a replacement
     list in FIELD_CHOICES should keep the top level first, and keep
-    `outside`: data flow ends given by name only are in the Outside zones.
+    `outside`: remote access starts there.
     """
     key = 'Zone.level'
 
@@ -68,6 +68,8 @@ class ZoneLevelChoices(ChoiceSet):
     #: FIELD_CHOICES are drawn on the zone map but not checked.
     OUTSIDE = 'outside'
     PLANT = ('0', '1', '2', '3')
+    OPERATIONS = '3'
+    AREA = '2'
     DMZ = 'dmz'
     ABOVE_DMZ = ('4', '5', OUTSIDE)
 
@@ -81,6 +83,19 @@ class ZoneLevelChoices(ChoiceSet):
         ('1', _('Level 1')),
         ('0', _('Level 0')),
     ]
+
+
+class CarriedByChoices(ChoiceSet):
+    """How a protocol travels. Only the network passes zones and firewalls."""
+    NETWORK = 'network'
+    SERIAL = 'serial'
+    HAND = 'hand'
+
+    CHOICES = (
+        (NETWORK, _('Network')),
+        (SERIAL, _('Serial or fieldbus')),
+        (HAND, _('By hand')),
+    )
 
 
 class DirectionChoices(ChoiceSet):
@@ -130,12 +145,15 @@ class FlowStatusChoices(ChoiceSet):
 class AccessMethodChoices(ChoiceSet):
     key = 'DataFlow.access_method'
 
+    #: Goes around the firewalls: its path is straight from outside to the target.
+    CELLULAR_MODEM = 'cellular_modem'
+
     CHOICES = [
         ('vendor_vpn_router', _('Vendor VPN router')),
         ('vendor_cloud', _('Vendor cloud portal')),
         ('jump_host', _('Jump host')),
         ('site_to_site', _('Site-to-site VPN')),
-        ('cellular_modem', _('Cellular modem')),
+        (CELLULAR_MODEM, _('Mobile or dial-up modem')),
         ('other', _('Other')),
     ]
 
@@ -148,7 +166,7 @@ class AccessEnabledChoices(ChoiceSet):
 
     CHOICES = (
         (ALWAYS, _('Always on'), 'red'),
-        (ON_REQUEST, _('On request'), 'orange'),
+        (ON_REQUEST, _('On request'), 'blue'),
         (KEY_SWITCH, _('Key switch'), 'blue'),
         (DISABLED, _('Disabled'), 'gray'),
     )

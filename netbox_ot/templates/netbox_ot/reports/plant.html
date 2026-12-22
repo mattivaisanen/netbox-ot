@@ -1,0 +1,82 @@
+{% extends 'netbox_ot/reports/_report.html' %}
+{% load helpers i18n %}
+
+{% block report_controls %}
+  {% if perms.netbox_ot.add_otsystem %}
+    <a href="{% url 'plugins:netbox_ot:otsystem_add' %}{% if location %}?location={{ location.pk }}{% elif site %}?site={{ site.pk }}{% endif %}" class="btn btn-primary">
+      <i class="mdi mdi-plus-thick" aria-hidden="true"></i> {% trans "Document a System" %}
+    </a>
+  {% endif %}
+{% endblock %}
+
+{% block content %}
+<form method="get" class="row g-2 mb-3 d-print-none">
+  {% for name, label, items, chosen in filters %}
+    <div class="col-12 col-md-3">
+      <select name="{{ name }}" class="form-select" aria-label="{{ label }}">
+        <option value="">{{ label }}</option>
+        {% for item in items %}<option value="{{ item.pk }}"{% if item == chosen %} selected{% endif %}>{{ item }}</option>{% endfor %}
+      </select>
+    </div>
+  {% endfor %}
+  <div class="col-auto d-flex align-items-center gap-2">
+    <button type="submit" class="btn btn-primary">{% trans "Filter" %}</button>
+    <a href="?" class="btn btn-outline-secondary">{% trans "Clear" %}</a>
+  </div>
+</form>
+<div class="row">
+  <div class="col-12 col-xl-8">
+    <div class="card">
+      <h2 class="card-header">{% trans "Zone Map" %}</h2>
+      <div class="card-body">
+        {% if has_systems %}{% include 'netbox_ot/inc/zone_map.html' %}
+        {% else %}<p class="text-secondary mb-0">{% trans "No systems are documented here yet. Start with the machine you are standing next to: its name is enough." %}</p>{% endif %}
+      </div>
+    </div>
+  </div>
+  <div class="col-12 col-xl-4">
+    <div class="card">
+      <h2 class="card-header">
+        {% trans "Still Open" %}
+        <div class="card-actions"><a href="{% url 'plugins:netbox_ot:report_findings' %}" class="btn btn-ghost-primary btn-sm">{% trans "All Findings" %}</a></div>
+      </h2>
+      {% if open_counts %}
+        <ul class="list-group list-group-flush">
+          {% for finding, count in open_counts %}
+            <li class="list-group-item d-flex align-items-center gap-2">
+              <span class="me-auto">{{ finding.label }} <span class="text-secondary">{{ count }}</span></span>
+              <a href="{% url 'plugins:netbox_ot:report_findings' %}?key={{ finding.key }}" class="btn btn-sm btn-outline-secondary">{% trans "Show" %}</a>
+            </li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <div class="card-body text-secondary">{% trans "Nothing." %}</div>
+      {% endif %}
+    </div>
+    <div class="card">
+      <h2 class="card-header">
+        {% trans "Remote Access" %}
+        <div class="card-actions"><a href="{% url 'plugins:netbox_ot:dataflow_list' %}?purpose=remote_access" class="btn btn-ghost-primary btn-sm">{% trans "All" %}</a></div>
+      </h2>
+      {% if remote_access %}
+        <div class="table-responsive">
+          <table class="table table-hover">
+            <thead><tr><th>{% trans "Who" %}</th><th>{% trans "To" %}</th><th>{% trans "Switched on" %}</th></tr></thead>
+            <tbody>
+              {% for row in remote_access %}
+                <tr>
+                  <td><a href="{{ row.flow.get_absolute_url }}">{{ row.flow.source_label }}</a></td>
+                  <td>{% if row.systems %}{% for system in row.systems %}{{ system|linkify }}{% if not forloop.last %}, {% endif %}{% endfor %}{% else %}{{ row.flow.target_label }}{% endif %}</td>
+                  <td>{% if row.flow.access_enabled %}{% badge row.flow.get_access_enabled_display bg_color=row.flow.get_access_enabled_color %}{% else %}{{ ''|placeholder }}{% endif %}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <div class="card-body text-secondary">{% trans "None recorded." %}</div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}

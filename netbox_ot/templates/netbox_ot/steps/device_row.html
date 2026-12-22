@@ -1,0 +1,33 @@
+{% load helpers i18n %}
+{% url 'plugins:netbox_ot:otsystem_device_row' pk=object.pk as row_url %}
+<tr{% if add %} hx-get="{{ row_url }}" hx-trigger="input once" hx-target="closest tbody" hx-swap="beforeend"{% endif %}>
+  <td>
+    {{ row.ref }}
+    {% if row.member %}
+      <input type="hidden" name="device-name" value="{{ row.member.object }}">
+      <span class="form-control-plaintext">{{ row.member.object|linkify }}</span>
+      {% for problem in row.name.errors %}<div class="form-text text-danger" role="alert">{{ problem }}</div>{% endfor %}
+    {% else %}
+      <div hx-get="{% url 'plugins:netbox_ot:otsystem_device_state' pk=object.pk %}" hx-trigger="change" hx-include="find input"
+        hx-target="next .ot-state" hx-swap="innerHTML">
+        {% include 'netbox_ot/steps/cell.html' with field=row.name %}
+      </div>
+    {% endif %}
+    {% for problem in row.non_field_errors %}<div class="form-text text-danger" role="alert">{{ problem }}</div>{% endfor %}
+  </td>
+  <td>{% include 'netbox_ot/steps/cell.html' with field=row.role %}</td>
+  <td>
+    {% if row.plant_links %}
+      <input type="hidden" name="device-plant" value="">
+      <span class="form-control-plaintext">{% for ip in row.plant_links %}{{ ip|linkify }}{% if not forloop.last %}<br>{% endif %}{% endfor %}</span>
+    {% else %}{% include 'netbox_ot/steps/cell.html' with field=row.plant %}{% endif %}
+  </td>
+  <td>
+    {% if row.inside_links %}
+      <input type="hidden" name="device-inside" value="">
+      <span class="form-control-plaintext">{% for ip in row.inside_links %}{{ ip|linkify }}{% if not forloop.last %}<br>{% endif %}{% endfor %}</span>
+    {% else %}{% include 'netbox_ot/steps/cell.html' with field=row.inside %}{% endif %}
+  </td>
+  <td class="ot-state align-middle">{% include 'netbox_ot/steps/device_state.html' with state=row.state %}</td>
+  <td class="w-1 align-middle">{% include 'netbox_ot/steps/remove_row.html' with url=row_url %}</td>
+</tr>

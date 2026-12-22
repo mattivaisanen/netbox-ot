@@ -1,76 +1,102 @@
 # Using the plugin
 
-Everything is under **OT** in the navigation bar, in two kinds of work:
+Everything is under **OT** in the navigation bar.
 
-- **Plant Network**, set up once, usually by the network team, and changed
-  when firewalls change: zones and their levels, which prefixes are in which
-  zone, and conduits (one per firewall crossing).
-- **Systems**, documented one machine at a time by OT engineers: the OT
-  system, its devices, contacts and notes, its data flows ("X talks to Y
-  over Z, for W") and remote access.
+| Menu group | Items | For |
+|---|---|---|
+| Systems | Plant, OT Systems, Data Flows | Documenting machines, one at a time |
+| Plant Network | Zones, Conduits | The network team, when networks or firewalls change |
+| Review | Findings, Audit Report | Seeing what needs attention |
+| Lists | System Kinds, Protocols | The choices offered elsewhere |
 
-Documenting a machine never means editing zones or conduits: the plugin
-tells you which zone each device is in and which conduits a flow passes.
+## Document a system
 
-| Menu group | Items |
-|---|---|
-| Systems | OT Systems, Data Flows, Remote Access |
-| Plant Network | Zones, Conduits, Topology |
-| Review | Findings, Audit Report |
-| Lists | System Kinds, Protocols |
+**Document a System** on the Plant page, the OT Systems list or a location
+starts five steps. Each step saves by itself. **Save and Finish** stops
+anywhere, the steps can be opened in any order, and the same steps are how a
+system is changed later.
 
-## Start with the systems
+### 1. System
 
-The kinds of system and the protocols are lists you can change under
-**OT → Lists** (System Kinds, Protocols). A protocol's **default ports**
-(OPC UA 4840, Modbus TCP 502, ...) are filled in on a data flow that gives
-no ports of its own.
+The name operators use, and the site. A location that NetBox doesn't have is
+added under the site when you save.
 
-Add one **OT system** per production system, as people on the floor name
-it: a machining centre, an automated storage system, an FMS, an MES
-server. Only the name and site are needed. A system known by name only is
-valid: write in **Operating notes** how to start it and who to ask. Detail
-comes when someone learns it.
+**Copy from** is for machines that are alike. The roles of its devices, its
+connections and its contacts come along to the next steps, to check and
+change. Names and addresses stay empty.
 
-Then, as you know more:
+### 2. Devices
 
-- **Location**: the cell, line or hall (a NetBox location).
-- **Devices** and **Virtual machines**: the PLC, HMI, IPC, gateway and
-  support router are ordinary NetBox devices. A device belongs to at most
-  one system. Its NetBox role says what it does there.
-- **Contacts**: on the system's **Contacts** tab, with the roles System
-  owner, Technical responsible, Production responsible and Vendor support.
-  Contacts work best as teams or functions, so they outlive staff changes.
-- **Recovery notes**: where backups, install media and licences are.
+One line for each device: name, role and addresses, all but the name
+optional. Devices already in NetBox are found as you type, and **Pick from**
+lists those at the same location. A new name becomes a device with the type
+"Unknown" to fill in later.
 
-The system page shows the record, its notes, contacts and a summary, and a
-**What Is Documented** card: a checklist that fills itself from what is
-recorded (devices, system owner, zones, data flows, confirmed paths, remote
-access, operating and recovery notes). Each open line links to the form
-that closes it. A system with no devices, data flows or notes is shown as
-the finding **Known by name only**. Its tabs:
+- **Plant address**: how the plant reaches it.
+- **Address inside the machine**: on the machine's own network. The first
+  one makes a VRF for the machine, so many machines can use the same
+  addresses.
 
-- **Network**: each member with its role, addresses on the machine network
-  and on the plant network, and its zone; the system's NAT.
-- **Topology**: the system with its devices in the middle and its data
-  flows around it, grouped by the zone at the far end.
-- **Data flows** and **Remote access**: the flows that touch the system or
-  its members; the remote access tab shows those with the remote access
-  purpose.
+A network NetBox doesn't have is listed below with a suggested size and
+zone. Check both before saving.
 
-## Machine networks and reused addresses
+A device can be in several systems, such as a server that many machines
+share. The X takes a device out of the system. It stays in NetBox.
 
-Many machines ship with the same internal LAN. Give each one its own VRF:
-**Create Internal Network** on the system page makes the VRF and its prefix
-in one step, puts the prefix in the zone you pick and sets it as the
-system's internal network. Searching an address in NetBox then shows every
-machine that uses it.
+### 3. Connections
+
+One line for each conversation: who connects, to what, over which protocol
+and what for. The side that opens the connection comes first. Leave a side
+empty for the system as a whole, and leave out what stays inside the
+machine.
+
+Names NetBox doesn't have are listed below, to say what each one is: a new
+server or device, another OT system, or a **name only** for something that
+needs no NetBox object, such as a vendor's service. Pick a zone for a name so
+its path can be worked out.
+
+A new protocol asks what carries it: the network, serial or fieldbus, or a
+person. Only the network passes zones and firewalls.
+
+**Remote access** has its own lines, with the way in and how it is switched
+on.
+
+### 4. People and Notes
+
+The system's contacts by role, and two notes: how to start, stop and use the
+machine, and how to bring it back. Teams outlive staff changes better than
+names of people.
+
+### 5. Check
+
+The connections are drawn through the zones they pass. Name the firewall
+between two zones once and every connection through there follows it, or say
+there is no firewall. **Confirm Paths** records that you looked and agreed.
+
+A connection that goes through a DMZ without stopping is marked. Name the
+jump host there to solve it, or save as it is.
+
+**Then Next System** starts the next one at the same location.
+
+## The system page
+
+The picture comes first, then the record, notes, contacts and devices.
+**Still Open** lists what is missing, each line with a button to the step
+that solves it. **Edit** on a card opens its step.
+
+## Plant
+
+The zone map: zones from the outside down, the firewalls between them, and
+the systems and servers in each. It can be narrowed to a site, location or
+zone. Beside it are the open findings and the ways in from outside.
+
+## Network address translation
 
 NAT uses NetBox's own fields:
 
 - 1:1 NAT: set **NAT (inside)** on the plant address.
 - Everything else leaving the machine behind the gateway: set the system's
-  **Gateway**.
+  **Gateway**, under **More** in the Devices step.
 - Port forwarding: a data flow whose **Target address** is the outside
   address and whose target is the inside device.
 
@@ -93,8 +119,8 @@ its members.
 
 Zones are places, conduits are doors, flows are journeys. A **conduit** is
 one firewall crossing between two neighbouring zones. It points at the
-firewall that enforces it and says where the rule set is. It does not hold
-the rules. A flow may pass several conduits: a PLC in a cell reaching the
+firewall that enforces it and says where the rule set is, or says that there
+is no firewall. It does not hold the rules. A flow may pass several conduits: a PLC in a cell reaching the
 internet passes the cell firewall, the core firewall and the edge firewall.
 
 A conduit that joins the plant floor (levels 0 to 3) straight to level 4,
@@ -103,23 +129,20 @@ skips a level**.
 
 ## Data flows
 
-A **data flow** is one kind of conversation, read as "source opens a
-connection to target". Each end is an OT system, a device, a virtual
-machine, a prefix or a zone. An end outside the plant (a vendor's cloud
-service, a remote engineer) needs no NetBox object: leave the object empty
-and type its name under **Outside source** or **Outside target**. Ends given
-by name are in the zones at the **Outside** level, so their path can be
-checked. Use the system as the end when the servers
-behind it change more often than the machine; use a device when it matters
-which one (remote access to one HMI, a NAT target).
+A **data flow** is one connection, read as "source opens a connection to
+target". The Connections step makes them, and the **Data Flows** list shows
+all of them, with tabs for **Remote Access** and for those that need
+attention.
 
-The form reads like the flow's sentence: the **source** talks to the
-target, **over** a protocol and ports, **for** a purpose. **Data goes**
-says which way the data goes (source to target, target to source, both
-ways), separately from who opens the connection: the source always opens
-it, and data can still flow back. **Target address** (under NAT) is the
-address actually dialled when it is not the target's own. **Needed for production** marks flows production stops without;
-other plugins can read those as dependencies.
+A flow's own form has more than the step does:
+
+- Each end can also be a prefix or a zone.
+- **Data goes** says which way the data goes, separately from who opens the
+  connection.
+- **Target address** is the address actually dialled, when NAT makes it
+  another one than the target's own.
+- **Needed for production** marks flows production stops without. Other
+  plugins can read those as dependencies.
 
 ### Path
 
@@ -150,56 +173,43 @@ The plugin never refuses a flow; these are warnings.
 
 ## Remote access
 
-Remote access is a data flow whose purpose is **Remote access**, usually
-from an end outside the plant to the support router, gateway or system it
-reaches. Its **Remote access** fields say how: the method, how it is
-switched on (always on, on request, key switch, disabled) and the procedure.
-Its users are contacts on the flow (Vendor support, Remote user). **Add
-Remote Access** on a system's Remote access tab starts one with the system
-as target. Its path is checked like any other flow's.
-
-Remote access has its own short form (**Add Remote Access**): who connects
-(a device, or an outside end by name), to what, via which jump host or
-vendor router, the method, how it is switched on and the procedure. Add
-the people who use it as contacts on the flow afterwards. The ordinary data
-flow form leaves these fields out.
+Remote access is a data flow with the purpose **Remote access**. Its form
+adds the jump host or vendor router it goes through and the procedure. The
+people who use it are contacts on the flow. Its path is checked like any
+other flow's.
 
 ## Findings and reports
 
-Each finding shows on the object it is about: the system page (with its
-flows' findings), the data flow, the conduit and the zone. The conduit list
-has a **Findings** column and a **Flows passing** column.
-
-| Page | Shows |
-|---|---|
-| Findings | Every open finding in the plant, grouped by kind, filtered by site, zone and OT system. |
-| Remote Access | Every way in, how it is enabled and who uses it. |
-| Audit Report | For one site or zone: zone map, systems, flows crossing zones, remote access and gaps, stamped with the date and your name. Print it or save it as PDF from the browser, or download the same sections as a ZIP of CSV files. |
+**Findings** lists everything that needs attention, filtered by site, zone,
+kind and OT system. Most lines are fixed right there: name the firewall, the
+jump host or the owner, or confirm the path. The rest link to the step that
+solves them.
 
 | Finding | On | When |
 |---|---|---|
 | No route | Data flow | It leaves its zone and no conduits lead to its target. |
 | Path not confirmed | Data flow | Nobody confirmed its path, or the confirmed path no longer fits. |
-| Passes the DMZ without stopping | Data flow | Its path goes through the DMZ with no via there. |
+| Passes the DMZ without stopping | Data flow | Its path goes through a DMZ with no jump host or proxy there. |
+| No zone | Data flow | An end has no address in a zone, or is a name with no zone picked. |
 | Conduit skips a level | Conduit | It joins levels 0 to 3 straight to level 4, level 5 or Outside. |
+| Firewall not known | Conduit | It names no firewall and doesn't say that there is none. |
 | Vendor support ended | OT system | Vendor support is Ended. |
 | Known by name only | OT system | No devices, data flows or notes. |
 | No system owner | OT system | No contact in the owner role. |
 
-Findings warn; nothing is ever refused. These pages can be downloaded as
-CSV. They show the state today; keep the saved audit report as the record
-of an audit.
+Findings warn; nothing is ever refused.
 
-**OT → Topology** shows the zone map (zones by level, the conduits between
-them and the systems in each) and every system's topology, filtered by
-location and zone.
+The **Audit Report** covers one site or zone: zone map, systems, flows
+crossing zones, remote access and gaps, stamped with the date and your name.
+Print it, save it as PDF from the browser, or download it as a ZIP of CSV
+files. It shows the state today, so keep the saved copy as the record.
 
 ## On NetBox's own pages
 
 Most documenting starts from the page you are already on:
 
 - **Device or virtual machine**: an OT card with its system, zones and the
-  conduits it enforces. **Add to OT System** when it belongs to none. A
+  conduits it enforces. **Add to OT System** puts it in a system, or starts a new one. A
   device with addresses in two or more zones (a firewall) gets **Add
   conduit**, with itself as the enforcing device. The **Data flows** tab
   lists the flows that start, end or pass via it, with **Add Data Flow**
@@ -209,6 +219,6 @@ Most documenting starts from the page you are already on:
   button for every prefix it shows: filter the list (by site, VLAN group,
   tag), click **Set Zone**, pick the zone. Untick a prefix to leave it out.
 - **VRF**: the system it is the internal network of.
-- **Location**: **Add OT System** with the site and location filled in, and
+- **Location**: **Document a System** with the site and location filled in, and
   an **OT systems** tab with the systems in it and below it, and their
   zones.

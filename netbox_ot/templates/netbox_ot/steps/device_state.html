@@ -1,0 +1,13 @@
+{% load helpers i18n %}
+{% if state.new %}
+  <span class="badge text-bg-green">{% trans "New" %}</span>
+{% elif state.found %}
+  <span class="text-secondary small">
+    {% if state.here %}{% trans "In this system already" %}
+    {% elif state.several %}{% trans "Several have this name" %}
+    {% else %}
+      {% trans "In NetBox" %}: {{ state.found.role|default:"" }}{% if state.found.primary_ip %}, {{ state.found.primary_ip.address.ip }}{% endif %}
+      {% for system in state.other_systems %}<br>{% trans "Also in" %} {{ system|linkify }}{% endfor %}
+    {% endif %}
+  </span>
+{% endif %}

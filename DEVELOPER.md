@@ -8,9 +8,9 @@ How the plugin is put together, and why.
   generic views, `register_model_view`, `PluginTemplateExtension`,
   `get_model_urls`, NetBox's form, table, filter set and REST API base
   classes. No monkey-patching, no patched NetBox internals.
-- **No dependencies** beyond NetBox. No JavaScript or CSS of its own: pages
-  use NetBox's templates, cards, tables, badges and colour classes, so every
-  theme works. The topology views are plain HTML with Bootstrap utility
+- **No dependencies** beyond NetBox. No JavaScript or CSS files of its own: the steps
+  use the htmx that NetBox ships, and pages use NetBox's templates, cards, tables, badges and colour classes, so every
+  theme works. The pictures are plain HTML with Bootstrap utility
   classes.
 - **NetBox's own tables are never changed.** Every foreign key to a NetBox
   table has `db_constraint=False`, so tables left behind after removal can't
@@ -28,18 +28,41 @@ How the plugin is put together, and why.
 | `models.py` | `SystemKind` and `Protocol` (lists edited in the UI), `OTSystem`, `Zone`, `Conduit`, `DataFlow` and their through tables (`SystemDevice`, `SystemVirtualMachine`, `ZonePrefix`, `ConduitDevice`). |
 | `zones.py` | `ZoneResolver`: which zones an address, device, VM, system or prefix is in, and each flow's `Route`. Loads all zoned prefixes and conduits once and addresses in bulk. |
 | `access.py` | `Access`: which of the objects behind a page the user may view. Zones, paths and findings are worked out from all data, then filtered with it. |
-| `documentation.py` | The "What is documented" checklist on a system page, derived from what is recorded. |
+| `steps/` | The five steps. `base.py` has saving and going on to the next step, `rows.py` one form per kind of line, and one module per step. |
+| `additions.py`, `lookup.py`, `addresses.py`, `starters.py` | What the steps use to add NetBox objects within the user's permissions, find names, work out networks from typed addresses, and make the starter zones and roles. |
+| `members.py`, `plan.py`, `picture.py` | A system's devices with their addresses, its flows with their paths and firewalls, and the picture made of both. |
+| `still_open.py`, `fixes.py` | The Still Open list, and the fixes shared by the Check step and Findings. |
 | `paths.py` | Flow paths: suggest the shortest path through the conduits, check a confirmed path still fits, order conduits picked by hand, the Purdue checks. No database access of its own. |
 | `findings.py` | The finding keys and how each is found. `check_flows()` is the one pass over data flows. |
 | `public.py` | The stable interface for other plugins (docs/integrating.md). |
-| `topology.py` | Data for the system topology and the zone map. |
-| `reports.py` | The Findings list (with its site, zone and system filter), Remote access, Topology and the audit report with its ZIP. |
+| `plant.py`, `summaries.py` | The zone map and the open counts; one line about each flow's path for tables. |
+| `reports.py` | Plant, the Findings list with its fixes, and the audit report with its ZIP. |
 | `signals.py` | Contact roles after migrate, deleting flows whose device/VM/prefix end is deleted, `links_changed`. |
 | `template_content.py` | Cards and buttons on device, VM, prefix, prefix list, VRF and location pages. |
-| `views.py` | Model views, the system tabs, Create internal network, the Data flows tab on devices and VMs, Add to OT system, Set zone, Confirm path and the location tab. |
+| `views.py` | Model views, the system page, the Data flows tab on devices and VMs, Add to OT system, Set zone, Confirm path and the location tab. |
 | `forms.py`, `filtersets.py`, `tables.py`, `urls.py`, `navigation.py`, `search.py`, `api/` | Standard NetBox UI and REST API. |
 | `settings.py`, `choices.py` | Settings access, the settings check and contact roles; choice sets (several extendable through `FIELD_CHOICES`). |
 | `management/commands/prepare_ot_uninstall.py` | Clears NetBox rows pointing at the plugin's objects before removal. |
+
+## Steps
+
+A step is a page of rows. `StepView.read()` makes the rows from what was
+posted, `save()` saves them inside one transaction, and a problem on any row
+undoes all of it: the page comes back with everything typed and the reason
+on the row.
+
+- **Nothing is added unseen.** Names, networks and protocols that NetBox
+  doesn't have get a row to check. A row that wasn't on the page when it was
+  saved is refused once, so it is always seen before it is made.
+- **NetBox objects are ordinary.** `Additions` saves them with the user's
+  permissions, constraints included, and into the change log. Nothing marks
+  them as made by the plugin, and they stay when it is removed.
+- **Lines are recognised by reference.** A hidden `ref` ties a line to its
+  object, and `known` lists what the page showed. A known object without a
+  line was removed; one that was added meanwhile by someone else is left
+  alone.
+- **htmx** fetches new lines and the lists below them. `hx-preserve` keeps
+  the fields being typed in as they are.
 
 ## Zones
 
@@ -86,7 +109,7 @@ passes them, through an array-contains subquery.
 ## Data flow ends
 
 Ends are generic foreign keys limited to `models.FLOW_END_TYPES`, or a
-name for an end outside the plant (`DataFlow.clean()` wants exactly one per
+name with an optional zone (`DataFlow.clean()` wants exactly one per
 end, and at least one end in NetBox). Flows at
 an OT system or zone are deleted with it through `GenericRelation`; flows at
 a device, VM or prefix are deleted by a `pre_delete` receiver, one by one so
@@ -113,10 +136,8 @@ Remote access has no model of its own: it is a `DataFlow` whose purpose is
 `procedure` and contacts. It has its own form (`RemoteAccessForm`, views
 `add_remote_access` and `edit_remote_access`); the ordinary edit view
 redirects remote access there, and `DataFlowForm` leaves the remote access
-purpose and fields out. An end outside the plant has no object: its
-`*_type` and `*_id` are empty and `*_external` holds a name. `ZoneResolver`
-puts such an end in the zones at level `ZoneLevelChoices.OUTSIDE`. Migration 0003 moved the
-earlier remote access records onto data flows.
+purpose and fields out. Migration 0003 moved the earlier remote access
+records onto data flows.
 
 ## Findings
 

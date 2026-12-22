@@ -13,6 +13,7 @@ from virtualization.models import VirtualMachine
 from .choices import (
     AccessEnabledChoices,
     AccessMethodChoices,
+    CarriedByChoices,
     CriticalityChoices,
     DirectionChoices,
     FlowStatusChoices,
@@ -31,6 +32,8 @@ class SystemKindFilterSet(OrganizationalModelFilterSet):
 
 
 class ProtocolFilterSet(OrganizationalModelFilterSet):
+    carried_by = django_filters.MultipleChoiceFilter(choices=CarriedByChoices)
+
     class Meta:
         model = Protocol
         fields = ('id', 'name', 'slug', 'description')
@@ -112,7 +115,7 @@ class ConduitFilterSet(PrimaryModelFilterSet):
 
     class Meta:
         model = Conduit
-        fields = ('id', 'name', 'zone_a_id', 'zone_b_id', 'policy', 'description')
+        fields = ('id', 'name', 'zone_a_id', 'zone_b_id', 'unfiltered', 'policy', 'description')
 
     def search(self, queryset, name, value):
         if not value.strip():
@@ -140,7 +143,8 @@ class DataFlowFilterSet(PrimaryModelFilterSet):
     status = django_filters.MultipleChoiceFilter(choices=FlowStatusChoices)
     access_method = django_filters.MultipleChoiceFilter(choices=AccessMethodChoices)
     access_enabled = django_filters.MultipleChoiceFilter(choices=AccessEnabledChoices)
-    outside = django_filters.BooleanFilter(method='filter_outside', label=_('Has an end outside the plant'))
+    outside = django_filters.BooleanFilter(method='filter_outside', label=_('Has an end given by name'))
+    attention = django_filters.BooleanFilter(method='filter_attention', label=_('Has an open finding'))
     conduit_id = django_filters.ModelMultipleChoiceFilter(
         queryset=Conduit.objects.all(), method='filter_conduit', label=_('Conduit on the path (ID)'),
     )
@@ -155,7 +159,8 @@ class DataFlowFilterSet(PrimaryModelFilterSet):
     class Meta:
         model = DataFlow
         fields = (
-            'id', 'source_type_id', 'source_id', 'source_external', 'target_type_id', 'target_id', 'target_external',
+            'id', 'source_type_id', 'source_id', 'source_external', 'source_zone_id', 'target_type_id', 'target_id',
+            'target_external', 'target_zone_id',
             'target_address_id', 'via_type_id', 'via_id', 'needed_for_production', 'description',
         )
 
@@ -170,6 +175,14 @@ class DataFlowFilterSet(PrimaryModelFilterSet):
     def filter_outside(self, queryset, name, value):
         outside = ~Q(source_external='') | ~Q(target_external='')
         return queryset.filter(outside) if value else queryset.exclude(outside)
+
+    def filter_attention(self, queryset, name, value):
+        from .findings import check_flows
+
+        # Findings follow from zones and conduits, so this is worked out in Python.
+        flows = DataFlow.objects.filter(pk__in=queryset.values('pk')).exclude(status=FlowStatusChoices.RETIRED)
+        found = {flow.pk for flow, _key, _detail in check_flows(flows)}
+        return queryset.filter(pk__in=found) if value else queryset.exclude(pk__in=found)
 
     def filter_system(self, queryset, name, value):
         if not value:

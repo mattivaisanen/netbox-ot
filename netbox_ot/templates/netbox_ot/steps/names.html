@@ -1,0 +1,54 @@
+{% load helpers i18n %}
+{% if name_rows %}
+  <div class="card">
+    <h2 class="card-header">{% trans "New Names You Used" %}</h2>
+    <div class="table-responsive">
+      <table class="table">
+        <thead>
+          <tr><th>{% trans "Name" %}</th><th>{% trans "What it is" %}</th><th>{% trans "Address" %}</th><th>{% trans "Zone" %}</th></tr>
+        </thead>
+        <tbody>
+          {% for row in name_rows %}
+            <tr>
+              <td>
+                {{ row.name }}{{ row.guess }}
+                <span class="form-control-plaintext">{{ row.about.name }}</span>
+                {% for problem in row.non_field_errors %}<div class="form-text text-danger" role="alert">{{ problem }}</div>{% endfor %}
+              </td>
+              <td>{% include 'netbox_ot/steps/cell.html' with field=row.what %}</td>
+              <td>
+                {% if row.is_device %}{% include 'netbox_ot/steps/cell.html' with field=row.address %}
+                {% else %}
+                  <input type="hidden" name="name-address" value="{{ row.address.value|default:'' }}">
+                  <span class="form-control-plaintext text-secondary">{% trans "None needed" %}</span>
+                {% endif %}
+              </td>
+              <td>{% include 'netbox_ot/steps/zone_choice.html' %}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+{% endif %}
+{% if protocol_rows %}
+  <div class="card">
+    <h2 class="card-header">{% trans "New Protocols You Used" %}</h2>
+    <table class="table">
+      <thead><tr><th>{% trans "Protocol" %}</th><th>{% trans "Carried by" %}</th></tr></thead>
+      <tbody>
+        {% for row in protocol_rows %}
+          <tr>
+            <td>
+              {{ row.name }}
+              <span class="form-control-plaintext">{{ row.name.value }}</span>
+              {% for problem in row.non_field_errors %}<div class="form-text text-danger" role="alert">{{ problem }}</div>{% endfor %}
+            </td>
+            <td>{% include 'netbox_ot/steps/cell.html' with field=row.carried_by %}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    <div class="card-footer text-secondary">{% trans "Only what the network carries passes zones and firewalls." %}</div>
+  </div>
+{% endif %}

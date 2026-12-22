@@ -1,0 +1,7 @@
+{% comment %}
+Names to pick from, for every field with list="{{ id }}". Fetched again as
+someone types in one of them; the field itself stays free text.
+{% endcomment %}
+<datalist id="{{ id }}" hx-get="{% url 'plugins:netbox_ot:otsystem_suggestions' pk=object.pk kind=kind %}"
+  hx-trigger="focusin from:#ot-step target:[list='{{ id }}'], input delay:200ms from:#ot-step target:[list='{{ id }}']"
+  hx-include=":focus" hx-sync="this:replace"></datalist>

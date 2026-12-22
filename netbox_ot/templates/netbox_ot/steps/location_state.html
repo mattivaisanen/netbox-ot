@@ -1,0 +1,6 @@
+{% load i18n %}
+<datalist id="ot-locations">{% for path in locations %}<option value="{{ path }}"></option>{% endfor %}</datalist>
+{% if is_new %}
+  <span class="form-text"><span class="badge text-bg-green">{% trans "New" %}</span>
+    {% blocktrans trimmed %}Not in NetBox yet. It is added to {{ site }} when you save.{% endblocktrans %}</span>
+{% endif %}

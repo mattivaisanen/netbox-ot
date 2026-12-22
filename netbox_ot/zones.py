@@ -11,8 +11,7 @@ another subnet moves it to another zone without anyone touching the plugin.
 - an OT system: the zones of all its members;
 - a prefix: the zone of the most specific zoned prefix containing it;
 - a zone: itself;
-- an end outside the plant, given by name only: the zones at the Outside
-  level.
+- a data flow end given by name only: the zone recorded with the name.
 
 It also holds the conduits between zones, loaded once, for working out the
 paths of data flows (paths.py).
@@ -31,7 +30,6 @@ from ipam.models import IPAddress, Prefix
 from virtualization.models import VirtualMachine
 
 from . import paths
-from .choices import ZoneLevelChoices
 from .models import Conduit, OTSystem, Zone, ZonePrefix
 
 
@@ -43,9 +41,9 @@ class ZoneResolver:
         self._device_zones = {}
         self._vm_zones = {}
         self._system_members = {}
-        self._outside = None
         self._conduits = None
         self._doors = None
+        self._all_zones = None
 
     # -- prefixes and addresses --------------------------------------------
 
@@ -176,15 +174,16 @@ class ZoneResolver:
         the target address when one is set, since that is the address the
         firewall sees.
         """
-        source = self.outside_zones() if flow.source_external else self.zones_of(flow.source)
+        source = self._end_zones(flow.source, flow.source_zone)
         if flow.target_address_id:
             zone = self.zone_of_ip(flow.target_address)
-            target = frozenset((zone,)) if zone else self.zones_of(flow.target)
-        elif flow.target_external:
-            target = self.outside_zones()
+            target = frozenset((zone,)) if zone else self._end_zones(flow.target, flow.target_zone)
         else:
-            target = self.zones_of(flow.target)
+            target = self._end_zones(flow.target, flow.target_zone)
         return source, target
+
+    def _end_zones(self, end, zone_of_name):
+        return self.zones_of(end) if end is not None else frozenset(filter(None, (zone_of_name,)))
 
     def flow_waypoints(self, flow):
         """[source zones, via zones, target zones] of a flow; the via's are empty when it has none."""
@@ -209,12 +208,20 @@ class ZoneResolver:
         """The flow's paths.Route: its confirmed path, whether it still fits, and the suggestion."""
         conduits = self.conduits()
         confirmed = [conduits.get(pk) for pk in flow.path]
-        return paths.route(self.flow_waypoints(flow), self.doors(), confirmed)
+        return paths.route(
+            self.flow_waypoints(flow), self.doors(), confirmed, on_network=flow.protocol.on_network,
+            direct=flow.is_modem,
+        )
 
-    def outside_zones(self):
-        if self._outside is None:
-            self._outside = frozenset(Zone.objects.filter(level=ZoneLevelChoices.OUTSIDE))
-        return self._outside
+    def zones(self):
+        """Every zone, by name."""
+        if self._all_zones is None:
+            self._all_zones = list(Zone.objects.order_by('name'))
+        return self._all_zones
+
+    def propose(self, flow, route):
+        """paths.propose() for one flow: its path, with unsaved conduits where none exists yet."""
+        return paths.propose(route, self.doors(), self.zones(), direct=flow.is_modem)
 
 
 def crossing(source_zones, target_zones):

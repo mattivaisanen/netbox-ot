@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "netbox-ot"
-version = "0.1.0"
+version = "0.2.0b1"
 description = "Document OT systems in NetBox: what they are made of, who answers for them, what they talk to, and how they are reached from outside."
 requires-python = ">=3.12"
 license = "Apache-2.0"

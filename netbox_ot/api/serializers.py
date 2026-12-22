@@ -16,6 +16,7 @@ from virtualization.models import VirtualMachine
 from ..choices import (
     AccessEnabledChoices,
     AccessMethodChoices,
+    CarriedByChoices,
     CriticalityChoices,
     DirectionChoices,
     FlowStatusChoices,
@@ -38,11 +39,13 @@ class SystemKindSerializer(NetBoxModelSerializer):
 
 
 class ProtocolSerializer(NetBoxModelSerializer):
+    carried_by = ChoiceField(choices=CarriedByChoices, required=False)
+
     class Meta:
         model = Protocol
         fields = (
-            'id', 'url', 'display_url', 'display', 'name', 'slug', 'default_ports', 'description', 'owner', 'comments',
-            'tags', 'custom_fields', 'created', 'last_updated',
+            'id', 'url', 'display_url', 'display', 'name', 'slug', 'carried_by', 'default_ports', 'description',
+            'owner', 'comments', 'tags', 'custom_fields', 'created', 'last_updated',
         )
         brief_fields = ('id', 'url', 'display', 'name', 'slug', 'description')
 
@@ -75,19 +78,6 @@ class OTSystemSerializer(NetBoxModelSerializer):
             'custom_fields', 'created', 'last_updated',
         )
         brief_fields = ('id', 'url', 'display', 'name', 'description')
-
-    def validate(self, data):
-        data = super().validate(data)
-        # A nested object is only looked up, not written.
-        if self.nested:
-            return data
-        for field, through_field in (('devices', 'device'), ('virtual_machines', 'virtual_machine')):
-            through = getattr(OTSystem, field).through.objects.filter(**{f'{through_field}__in': data.get(field, [])})
-            if self.instance is not None:
-                through = through.exclude(system=self.instance)
-            if through.exists():
-                raise serializers.ValidationError({field: 'Already in another system.'})
-        return data
 
 
 class ZoneSerializer(NetBoxModelSerializer):
@@ -127,8 +117,8 @@ class ConduitSerializer(NetBoxModelSerializer):
     class Meta:
         model = Conduit
         fields = (
-            'id', 'url', 'display_url', 'display', 'name', 'zone_a', 'zone_b', 'enforced_by', 'policy',
-            'description', 'owner', 'comments', 'tags', 'custom_fields', 'created', 'last_updated',
+            'id', 'url', 'display_url', 'display', 'name', 'zone_a', 'zone_b', 'enforced_by', 'unfiltered',
+            'policy', 'description', 'owner', 'comments', 'tags', 'custom_fields', 'created', 'last_updated',
         )
         brief_fields = ('id', 'url', 'display', 'name', 'description')
 
@@ -138,10 +128,12 @@ class DataFlowSerializer(NetBoxModelSerializer):
         queryset=ContentType.objects.filter(flow_end_q()), required=False, allow_null=True,
     )
     source = GFKSerializerField(read_only=True)
+    source_zone = ZoneSerializer(nested=True, required=False, allow_null=True)
     target_type = ContentTypeField(
         queryset=ContentType.objects.filter(flow_end_q()), required=False, allow_null=True,
     )
     target = GFKSerializerField(read_only=True)
+    target_zone = ZoneSerializer(nested=True, required=False, allow_null=True)
     target_address = IPAddressSerializer(nested=True, required=False, allow_null=True)
     protocol = ProtocolSerializer(nested=True)
     direction = ChoiceField(choices=DirectionChoices, required=False)
@@ -158,10 +150,10 @@ class DataFlowSerializer(NetBoxModelSerializer):
         model = DataFlow
         fields = (
             'id', 'url', 'display_url', 'display', 'source_type', 'source_id', 'source', 'source_external',
-            'target_type', 'target_id', 'target', 'target_external', 'target_address', 'protocol', 'ports',
-            'direction', 'purpose', 'needed_for_production', 'access_method', 'access_enabled', 'procedure',
-            'via_type', 'via_id', 'via', 'path', 'path_confirmed', 'path_confirmed_by', 'status', 'description',
-            'owner', 'comments', 'tags', 'custom_fields', 'created', 'last_updated',
+            'source_zone', 'target_type', 'target_id', 'target', 'target_external', 'target_zone', 'target_address',
+            'protocol', 'ports', 'direction', 'purpose', 'needed_for_production', 'access_method', 'access_enabled',
+            'procedure', 'via_type', 'via_id', 'via', 'path', 'path_confirmed', 'path_confirmed_by', 'status',
+            'description', 'owner', 'comments', 'tags', 'custom_fields', 'created', 'last_updated',
         )
         read_only_fields = ('path_confirmed', 'path_confirmed_by')
         brief_fields = ('id', 'url', 'display', 'protocol', 'description')

@@ -1,0 +1,88 @@
+{% load helpers i18n %}
+{% comment %}
+The connections of a system and their paths (picture.py). Zones are columns,
+each data flow is a line through them. A dashed line: nobody confirmed it.
+{% endcomment %}
+{% if picture.lines %}
+  <div class="table-responsive">
+    <div class="d-grid align-items-stretch p-3" style="grid-template-columns: {{ picture.grid }}; row-gap: .25rem">
+      {% for column in picture.columns %}
+        <div class="border-bottom text-center pb-2" style="grid-row: 1; grid-column: {{ column.track }}">
+          <div class="fw-bold">{{ column.zone|linkify }}</div>
+          <div class="text-secondary small">{{ column.zone.get_level_display|default:"" }}</div>
+        </div>
+      {% endfor %}
+      {% for gate in picture.gates %}
+        <div class="border-bottom text-center small pb-2" style="grid-row: 1; grid-column: {{ gate.track }}">
+          {% for device in gate.devices %}<div>{{ device|linkify }}</div>{% endfor %}
+          {% if gate.is_unfiltered %}<div>{% trans "No firewall" %}</div>{% endif %}
+          {% if gate.is_unknown %}<div class="text-secondary">{% trans "Firewall not known" %}</div>{% endif %}
+        </div>
+      {% endfor %}
+      {% for line in picture.lines %}
+        <div class="mt-2" style="grid-column: 1 / -1">
+          {% include 'netbox_ot/inc/flow_caption.html' with flow=line.flow %}
+          {% for problem in line.problems %}<span class="text-danger small">· {{ problem }}</span>{% endfor %}
+          {% if not line.is_confirmed %}<span class="text-secondary small">· {% trans "path not confirmed" %}</span>{% endif %}
+        </div>
+        {% if line.chain %}
+          <div class="small" style="grid-column: 1 / -1">
+            {{ line.flow.source_label }} <i class="mdi mdi-arrow-right" aria-hidden="true"></i> {{ line.flow.target_label }}
+            <span class="text-secondary">{% trans "through" %} {% for zone in line.chain %}{{ zone }}{% if not forloop.last %} › {% endif %}{% endfor %}</span>
+          </div>
+        {% else %}
+          <div class="d-grid" style="grid-column: 1 / -1; grid-template-columns: subgrid">
+            {% for cell in line.cells %}
+              <div class="d-flex align-items-center" style="grid-row: 1; grid-column: {{ cell.track }}">
+                {% if cell.kind == 'box' or cell.kind == 'pair' %}
+                  <div class="border rounded p-2 w-100 text-center bg-body">
+                    {% for item, kind in cell.items %}
+                      {% if not forloop.first %}<i class="mdi mdi-arrow-down" aria-hidden="true"></i>{% endif %}
+                      <div class="text-break">{{ item|linkify }}</div>
+                      {% if kind %}<div class="text-secondary small">{{ kind }}</div>{% endif %}
+                    {% endfor %}
+                  </div>
+                {% else %}
+                  {% if cell.arrow == 'left' %}<i class="mdi mdi-chevron-left{% if line.problems %} text-danger{% endif %}" aria-hidden="true" style="margin-right: -.6rem"></i>{% endif %}
+                  {% include 'netbox_ot/inc/picture_line.html' %}
+                  {% if cell.passes %}<span class="text-danger small px-1">{% trans "does not stop here" %}</span>{% endif %}
+                  {% if cell.kind == 'gate' %}
+                    <a {% if cell.conduit.pk %}href="{{ cell.conduit.get_absolute_url }}"{% endif %} class="px-1 {% if cell.conduit.skips_level %}text-danger{% else %}text-secondary{% endif %}" title="{{ cell.conduit }}">
+                      <i class="mdi {% if cell.conduit.unfiltered %}mdi-door-open{% else %}mdi-wall-fire{% endif %}" aria-hidden="true"></i><span class="visually-hidden">{% trans "Firewall" %}</span>
+                    </a>
+                  {% endif %}
+                  {% if cell.kind == 'gate' or cell.passes %}{% include 'netbox_ot/inc/picture_line.html' %}{% endif %}
+                  {% if cell.arrow == 'right' %}<i class="mdi mdi-chevron-right{% if line.problems %} text-danger{% endif %}" aria-hidden="true" style="margin-left: -.6rem"></i>{% endif %}
+                {% endif %}
+              </div>
+            {% endfor %}
+          </div>
+        {% endif %}
+      {% endfor %}
+    </div>
+  </div>
+{% endif %}
+{% if picture.others %}
+  <div class="table-responsive">
+    <table class="table table-hover">
+      <thead><tr><th>{% trans "Who connects" %}</th><th>{% trans "To what" %}</th><th>{% trans "Over" %}</th><th>{% trans "What for" %}</th><th>{% trans "Path" %}</th></tr></thead>
+      <tbody>
+        {% for flow in picture.others %}
+          <tr>
+            <td>{% if flow.source %}{{ flow.source|linkify }}{% else %}{{ flow.source_external }}{% endif %}</td>
+            <td>{% if flow.target %}{{ flow.target|linkify }}{% else %}{{ flow.target_external }}{% endif %}</td>
+            <td><a href="{{ flow.get_absolute_url }}">{{ flow.protocol }}{% if flow.ports %} {{ flow.ports_display }}{% endif %}</a></td>
+            <td>{{ flow.get_purpose_display }}</td>
+            <td class="text-secondary">{% if flow.protocol.on_network %}{% trans "No zone yet" %}{% else %}{% trans "Carried" %} {{ flow.protocol.get_carried_by_display|lower }}{% endif %}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% endif %}
+{% if picture.inside and not hide_inside %}
+  <div class="card-body{% if picture.lines or picture.others %} border-top{% endif %} small">
+    <span class="text-secondary">{% trans "Inside the machine:" %}</span>
+    {% for member, kind in picture.inside %}{{ member|linkify }}{% if kind %} <span class="text-secondary">{{ kind }}</span>{% endif %}{% if not forloop.last %}, {% endif %}{% endfor %}
+  </div>
+{% endif %}

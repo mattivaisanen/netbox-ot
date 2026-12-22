@@ -1,0 +1,11 @@
+{% load i18n %}
+{% comment %}An Edit button on a card that opens the step it is filled in with.{% endcomment %}
+{% if perms.netbox_ot.change_otsystem %}
+  {% with 'plugins:netbox_ot:otsystem_'|add:step as url_name %}
+    <div class="card-actions">
+      <a href="{% url url_name pk=object.pk %}" class="btn btn-ghost-primary btn-sm">
+        <i class="mdi mdi-pencil" aria-hidden="true"></i> {% trans "Edit" %}
+      </a>
+    </div>
+  {% endwith %}
+{% endif %}

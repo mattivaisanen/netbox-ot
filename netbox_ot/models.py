@@ -17,7 +17,9 @@ Every foreign key to a NetBox table is made without a database constraint
 on_delete as usual; once it is removed and its tables are left behind,
 nothing in them can stop NetBox from deleting a site, device or prefix.
 """
+from django.apps import apps
 from django.contrib.contenttypes.fields import GenericForeignKey, GenericRelation
+from django.contrib.contenttypes.prefetch import GenericPrefetch
 from django.contrib.postgres.fields import ArrayField
 from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
@@ -32,6 +34,7 @@ from netbox.models.features import ContactsMixin
 from .choices import (
     AccessEnabledChoices,
     AccessMethodChoices,
+    CarriedByChoices,
     CriticalityChoices,
     DirectionChoices,
     FlowStatusChoices,
@@ -116,10 +119,19 @@ class Protocol(OrganizationalModel):
         help_text=_('Filled in on a data flow that gives no ports of its own.'),
     )
 
+    carried_by = models.CharField(
+        verbose_name=_('carried by'), max_length=10, choices=CarriedByChoices, default=CarriedByChoices.NETWORK,
+        help_text=_('Only what the network carries passes zones and firewalls.'),
+    )
+
     class Meta:
         ordering = ('name',)
         verbose_name = _('protocol')
         verbose_name_plural = _('protocols')
+
+    @property
+    def on_network(self):
+        return self.carried_by == CarriedByChoices.NETWORK
 
 
 class OTSystem(LogsLinks, ContactsMixin, PrimaryModel):
@@ -211,30 +223,29 @@ class OTSystem(LogsLinks, ContactsMixin, PrimaryModel):
     def get_status_color(self):
         return SystemStatusChoices.colors.get(self.status)
 
-    def get_criticality_color(self):
-        return CriticalityChoices.colors.get(self.criticality)
-
     def get_vendor_support_color(self):
         return VendorSupportChoices.colors.get(self.vendor_support)
 
 
 class SystemDevice(models.Model):
-    """A device's membership of a system. A device belongs to at most one."""
+    """A device's membership of a system. A server can belong to several systems."""
     system = models.ForeignKey(to=OTSystem, on_delete=models.CASCADE, related_name='device_memberships')
     device = _netbox_fk('dcim.Device', models.CASCADE, related_name='+')
 
     class Meta:
-        constraints = (models.UniqueConstraint(fields=('device',), name='netbox_ot_systemdevice_unique_device'),)
+        constraints = (
+            models.UniqueConstraint(fields=('system', 'device'), name='netbox_ot_systemdevice_unique'),
+        )
 
 
 class SystemVirtualMachine(models.Model):
-    """A virtual machine's membership of a system. A VM belongs to at most one."""
+    """A virtual machine's membership of a system, like SystemDevice."""
     system = models.ForeignKey(to=OTSystem, on_delete=models.CASCADE, related_name='vm_memberships')
     virtual_machine = _netbox_fk('virtualization.VirtualMachine', models.CASCADE, related_name='+')
 
     class Meta:
         constraints = (
-            models.UniqueConstraint(fields=('virtual_machine',), name='netbox_ot_systemvm_unique_vm'),
+            models.UniqueConstraint(fields=('system', 'virtual_machine'), name='netbox_ot_systemvm_unique'),
         )
 
 
@@ -242,8 +253,7 @@ class Zone(LogsLinks, PrimaryModel):
     """
     A group of networks that share a security level, in the IEC 62443 sense:
     a place. Internet and Enterprise IT are zones too, so a flow to
-    "anywhere outside" has an end. Zones at the Outside level hold the data
-    flow ends given by name only.
+    "anywhere outside" has an end.
     """
     name = models.CharField(
         verbose_name=_('name'), max_length=100, unique=True,
@@ -253,7 +263,7 @@ class Zone(LogsLinks, PrimaryModel):
         verbose_name=_('level'), max_length=10, choices=ZoneLevelChoices, blank=True,
         help_text=_(
             'Purdue level, for the zone map and the checks on conduits. Outside: the internet or a vendor\'s '
-            'network; data flow ends given by name only are there.'
+            'network.'
         ),
     )
     security_level_target = models.PositiveSmallIntegerField(
@@ -265,11 +275,11 @@ class Zone(LogsLinks, PrimaryModel):
     )
     flows_out = GenericRelation(
         to='netbox_ot.DataFlow', content_type_field='source_type', object_id_field='source_id',
-        related_query_name='source_zone',
+        related_query_name='zone_as_source',
     )
     flows_in = GenericRelation(
         to='netbox_ot.DataFlow', content_type_field='target_type', object_id_field='target_id',
-        related_query_name='target_zone',
+        related_query_name='zone_as_target',
     )
 
     logged_links = ('prefixes',)
@@ -317,6 +327,10 @@ class Conduit(LogsLinks, PrimaryModel):
     enforced_by = models.ManyToManyField(
         to='dcim.Device', through='ConduitDevice', related_name='ot_conduits', blank=True,
         verbose_name=_('enforced by'), help_text=_('The firewalls or routers that filter it.'),
+    )
+    unfiltered = models.BooleanField(
+        verbose_name=_('no firewall'), default=False,
+        help_text=_('Known to have no firewall, such as a modem inside a machine.'),
     )
     policy = models.CharField(
         verbose_name=_('policy'), max_length=200, blank=True,
@@ -388,7 +402,9 @@ class DataFlow(ContactsMixin, PrimaryModel):
     """
     One kind of conversation, read as "source opens a connection to target".
     Each end is an OT system, a device, a virtual machine, a prefix or a zone,
-    or, outside the plant, only a name (`source_external`, `target_external`).
+    or only a name (`source_external`, `target_external`): a vendor's cloud
+    service, or a server nobody has recorded yet. A name can have a zone of
+    its own (`source_zone`, `target_zone`), empty while nobody knows it.
 
     `path` is the conduits the flow passes, in order from the source, as a
     person confirmed them (see paths.py). The plugin suggests a path from the
@@ -403,8 +419,12 @@ class DataFlow(ContactsMixin, PrimaryModel):
     source_id = models.PositiveBigIntegerField(blank=True, null=True)
     source = GenericForeignKey(ct_field='source_type', fk_field='source_id')
     source_external = models.CharField(
-        verbose_name=_('outside source'), max_length=100, blank=True,
-        help_text=_('An end outside the plant with no NetBox object, such as a vendor\'s cloud service.'),
+        verbose_name=_('source name'), max_length=100, blank=True,
+        help_text=_('An end that is not in NetBox, such as a vendor\'s cloud service.'),
+    )
+    source_zone = models.ForeignKey(
+        to=Zone, on_delete=models.SET_NULL, related_name='+', blank=True, null=True, verbose_name=_('source zone'),
+        help_text=_('Where a source given by name is. Leave empty when nobody knows.'),
     )
     target_type = _netbox_fk(
         'contenttypes.ContentType', models.PROTECT, related_name='+', limit_choices_to=flow_end_q,
@@ -413,8 +433,12 @@ class DataFlow(ContactsMixin, PrimaryModel):
     target_id = models.PositiveBigIntegerField(blank=True, null=True)
     target = GenericForeignKey(ct_field='target_type', fk_field='target_id')
     target_external = models.CharField(
-        verbose_name=_('outside target'), max_length=100, blank=True,
-        help_text=_('An end outside the plant with no NetBox object, such as a vendor\'s cloud service.'),
+        verbose_name=_('target name'), max_length=100, blank=True,
+        help_text=_('An end that is not in NetBox, such as a vendor\'s cloud service.'),
+    )
+    target_zone = models.ForeignKey(
+        to=Zone, on_delete=models.SET_NULL, related_name='+', blank=True, null=True, verbose_name=_('target zone'),
+        help_text=_('Where a target given by name is. Leave empty when nobody knows.'),
     )
     target_address = _netbox_fk(
         'ipam.IPAddress', models.SET_NULL, related_name='ot_flows', blank=True, null=True,
@@ -465,7 +489,8 @@ class DataFlow(ContactsMixin, PrimaryModel):
 
     # source, target and via by their own names: NetBox turns them into what the form reads.
     clone_fields = (
-        'source', 'source_external', 'target', 'target_external', 'protocol', 'direction', 'purpose',
+        'source', 'source_external', 'source_zone', 'target', 'target_external', 'target_zone', 'protocol',
+        'direction', 'purpose',
         'needed_for_production', 'via', 'status', 'access_method', 'access_enabled',
     )
 
@@ -489,8 +514,11 @@ class DataFlow(ContactsMixin, PrimaryModel):
             has_object = getattr(self, f'{end}_type_id') is not None and getattr(self, f'{end}_id') is not None
             external = getattr(self, f'{end}_external')
             if has_object == bool(external):
-                errors[f'{end}_external'] = _('Pick an object, or name an end outside the plant, not both.') \
-                    if has_object else _('Pick an object, or name an end outside the plant.')
+                errors[f'{end}_external'] = _('Pick an object or type a name, not both.') \
+                    if has_object else _('Pick an object or type a name.')
+            elif has_object and getattr(self, f'{end}_zone_id'):
+                errors[f'{end}_zone'] = _('Only for an end given by name. The zone of an object follows from its '
+                                          'addresses.')
         if not errors and self.source_external and self.target_external:
             errors['target_external'] = _('At least one end must be in NetBox.')
         if errors:
@@ -533,6 +561,11 @@ class DataFlow(ContactsMixin, PrimaryModel):
         self.path_confirmed_by = (user.get_username() if user else '') if self.path else ''
 
     @property
+    def is_modem(self):
+        """Remote access that goes around the plant's firewalls."""
+        return self.is_remote_access and self.access_method == AccessMethodChoices.CELLULAR_MODEM
+
+    @property
     def is_remote_access(self):
         return self.purpose == PurposeChoices.REMOTE_ACCESS
 
@@ -545,6 +578,20 @@ class DataFlow(ContactsMixin, PrimaryModel):
     @property
     def ports_display(self):
         return ', '.join(str(port) for port in self.ports)
+
+
+def with_ends(flows):
+    """Data flows with what every page shows of them (ends, roles, protocol, zones), in a fixed number of queries."""
+    related = {'device': ('role', 'site'), 'virtualmachine': ('role', 'site'), 'otsystem': ('kind', 'site')}
+    ends = {
+        model: apps.get_model(app_label, model).objects.select_related(*related.get(model, ()))
+        for app_label, model in FLOW_END_TYPES
+    }
+    vias = [ends[model] for _app_label, model in FLOW_VIA_TYPES]
+    return flows.select_related('target_address', 'protocol', 'source_zone', 'target_zone').prefetch_related(
+        GenericPrefetch('source', list(ends.values())), GenericPrefetch('target', list(ends.values())),
+        GenericPrefetch('via', vias),
+    )
 
 
 def with_flow_count(conduits):

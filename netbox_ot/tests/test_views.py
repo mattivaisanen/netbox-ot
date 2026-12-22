@@ -39,20 +39,18 @@ class PageTests(TestCase):
             self.assertPage(obj.get_absolute_url())
             self.assertPage(reverse(f'plugins:netbox_ot:{model}_add'))
 
-    def test_system_tabs(self):
-        for tab in ('members', 'topology', 'flows', 'remote_access'):
-            self.assertPage(reverse(f'plugins:netbox_ot:otsystem_{tab}', kwargs={'pk': self.plant.machine.pk}))
-
     def test_reports(self):
-        for name in ('topology', 'report_remote_access'):
-            self.assertPage(reverse(f'plugins:netbox_ot:{name}'))
+        self.assertPage(reverse('plugins:netbox_ot:plant'))
+        # Addresses from before the redesign lead to the pages that took their place.
+        for old, new in (('topology/', 'plant'), ('reports/remote-access/', 'dataflow_list')):
+            response = self.client.get(f"{reverse('plugins:netbox_ot:plant').removesuffix('plant/')}{old}", follow=True)
+            self.assertEqual(response.resolver_match.url_name, new)
         # One Findings list for the plant, narrowed to a system.
         findings_url = reverse('plugins:netbox_ot:report_findings')
         self.assertContains(self.assertPage(findings_url), 'No route')
         other = OTSystem.objects.create(name='M9', site=self.plant.site)
         narrowed = self.assertPage(f'{findings_url}?system={other.pk}')
-        self.assertContains(narrowed, 'Known by name only')
-        self.assertNotContains(narrowed, 'No route')
+        self.assertEqual({row.finding.object for row in narrowed.context['rows']}, {other})
         audit = reverse('plugins:netbox_ot:report_audit')
         self.assertPage(f'{audit}?site_id={self.plant.site.pk}')
         response = self.client.get(f'{audit}?site_id={self.plant.site.pk}&format=zip')
@@ -63,15 +61,6 @@ class PageTests(TestCase):
         location = Location.objects.create(name='Cell 4', slug='cell-4', site=self.plant.site)
         OTSystem.objects.filter(pk=self.plant.machine.pk).update(location=location)
         self.assertPage(reverse('dcim:location_ot_systems', kwargs={'pk': location.pk}))
-
-    def test_create_internal_network(self):
-        system = OTSystem.objects.create(name='M2', site=self.plant.site)
-        url = reverse('plugins:netbox_ot:otsystem_internal_network', kwargs={'pk': system.pk})
-        self.assertPage(url)
-        self.client.post(url, {'vrf_name': 'M2-internal', 'prefix': '192.168.214.0/24', 'zone': self.plant.cell.pk})
-        system.refresh_from_db()
-        self.assertEqual(system.internal_network.name, 'M2-internal')
-        self.assertTrue(self.plant.cell.prefixes.filter(vrf=system.internal_network).exists())
 
     def test_confirm_suggested_path(self):
         self.assertContains(self.assertPage(self.flow.get_absolute_url()), 'Confirm Path')
@@ -96,12 +85,12 @@ class PageTests(TestCase):
         self.client.post(url, {'system': self.plant.machine.pk})
         self.assertIn(self.plant.server, self.plant.machine.devices.all())
 
-    def test_documented_card_and_name_only_finding(self):
+    def test_still_open_and_name_only_finding(self):
         system = OTSystem.objects.create(name='M3', site=self.plant.site)
         self.assertEqual(
             [obj for obj, _detail in findings.BY_KEY[findings.KNOWLEDGE_NAME_ONLY].find()], [system],
         )
-        self.assertContains(self.assertPage(system.get_absolute_url()), 'What Is Documented')
+        self.assertContains(self.assertPage(system.get_absolute_url()), 'Devices are not listed')
         system.operating_notes = 'Start from the main panel.'
         system.save()
         self.assertEqual(findings.BY_KEY[findings.KNOWLEDGE_NAME_ONLY].find(), [])
@@ -142,7 +131,7 @@ class PageTests(TestCase):
         self.assertContains(response, ",'=1+1,")
 
     def test_filters_that_are_not_numbers_are_ignored(self):
-        self.assertPage(f"{reverse('plugins:netbox_ot:topology')}?location_id=x&zone_id=x")
+        self.assertPage(f"{reverse('plugins:netbox_ot:plant')}?location_id=x&zone_id=x")
         self.assertPage(f"{reverse('plugins:netbox_ot:report_audit')}?site_id=x")
         self.assertPage(f"{reverse('plugins:netbox_ot:prefix_set_zone')}?zone=x")
 
@@ -153,7 +142,8 @@ class PageTests(TestCase):
             return len(queries)
 
         urls = [
-            reverse('plugins:netbox_ot:dataflow_list'), reverse('plugins:netbox_ot:report_remote_access'),
+            reverse('plugins:netbox_ot:dataflow_list'), reverse('plugins:netbox_ot:plant'),
+            self.plant.machine.get_absolute_url(), reverse('plugins:netbox_ot:report_findings'),
             f"{reverse('plugins:netbox_ot:report_audit')}?site_id={self.plant.site.pk}",
         ]
         def add_flow():
@@ -169,7 +159,7 @@ class PageTests(TestCase):
 
     def test_filter_bars_keep_the_choice_and_can_be_cleared(self):
         for name, field, chosen in (
-            ('report_findings', 'system', self.plant.machine), ('topology', 'zone_id', self.plant.cell),
+            ('report_findings', 'system', self.plant.machine), ('plant', 'zone_id', self.plant.cell),
         ):
             response = self.assertPage(f"{reverse(f'plugins:netbox_ot:{name}')}?{field}={chosen.pk}")
             self.assertContains(response, f'<option value="{chosen.pk}" selected>{chosen}</option>', html=True)

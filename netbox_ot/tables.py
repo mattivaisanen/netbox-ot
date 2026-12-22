@@ -1,34 +1,66 @@
 import django_tables2 as tables
+from django.utils.functional import cached_property
 from django.utils.translation import gettext_lazy as _
 
 from netbox.tables import OrganizationalModelTable, PrimaryModelTable, columns
 from tenancy.tables import TenancyColumnsMixin
 
-from .access import HIDDEN, Access
+from .access import Access
 from .models import Conduit, DataFlow, OTSystem, Protocol, SystemKind, Zone
+from .summaries import FlowPaths
 
 # Each table shows four or five columns by default; the rest can be added
 # with "Configure table".
 
-# A data flow end: its NetBox object, or the name of an end outside the plant.
-SOURCE = '{% if record.source %}{{ record.source|linkify }}{% else %}{{ record.source_external }}{% endif %}'
-TARGET = '{% if record.target %}{{ record.target|linkify }}{% else %}{{ record.target_external }}{% endif %}'
-# The confirmed path, conduit by conduit; a deleted conduit shows as a dash.
+# A data flow end: its NetBox object or its name, with its zone below.
+END = (
+    '{% if end.object %}{{ end.object|linkify }}{% else %}{{ end.name }}{% endif %}'
+    '<div class="text-secondary small">{% for zone in end.zones %}{{ zone }}{% if not forloop.last %}, {% endif %}'
+    '{% empty %}{% if end.needs_zone %}{{ no_zone }}{% endif %}{% endfor %}</div>'
+)
+# What a flow is for; remote access also says how it is switched on.
+PURPOSE = (
+    '{{ record.get_purpose_display }}{% if record.access_enabled %}'
+    '<div class="text-secondary small">{{ record.get_access_enabled_display }}</div>{% endif %}'
+)
+PROTOCOL = (
+    '<a href="{{ record.get_absolute_url }}">'
+    '{{ record.protocol }}{% if record.ports %} {{ record.ports_display }}{% endif %}</a>'
+)
 PATH = (
-    '{% for conduit in path %}{{ conduit|linkify|placeholder }}{% if not forloop.last %} › {% endif %}'
-    '{% empty %}{{ ""|placeholder }}{% endfor %}'
+    '<span{% if path.is_problem %} class="text-danger"{% elif not path.is_done %} class="text-secondary"{% endif %}>'
+    '{{ path.text }}</span>'
 )
 
 
+class EndColumn(tables.TemplateColumn):
+    """An end of a data flow and its zone, as far as the user may view it."""
+
+    def __init__(self, end, **kwargs):
+        self.end = end
+        super().__init__(template_code=END, orderable=False, **kwargs)
+
+    def render(self, record, table, value, bound_column, **kwargs):
+        self.extra_context = {'end': table.paths.end(record, self.end), 'no_zone': _('No zone')}
+        return super().render(record, table, value, bound_column, **kwargs)
+
+    def value(self, **kwargs):
+        """For exports: the end alone."""
+        return getattr(kwargs['record'], f'{self.end}_label')
+
+
 class PathColumn(tables.TemplateColumn):
-    """A data flow's path, with the conduits the user may not view hidden."""
+    """How a data flow gets there, in a few words."""
 
     def __init__(self, **kwargs):
         super().__init__(template_code=PATH, orderable=False, **kwargs)
 
     def render(self, record, table, value, bound_column, **kwargs):
-        self.extra_context = {'path': table.visible_path(record)}
+        self.extra_context = {'path': table.paths.summary(record)}
         return super().render(record, table, value, bound_column, **kwargs)
+
+    def value(self, **kwargs):
+        return kwargs['table'].paths.summary(kwargs['record']).text
 
 
 class SystemKindTable(OrganizationalModelTable):
@@ -45,6 +77,7 @@ class SystemKindTable(OrganizationalModelTable):
 
 class ProtocolTable(OrganizationalModelTable):
     name = tables.Column(linkify=True, verbose_name=_('Name'))
+    carried_by = tables.Column(accessor='get_carried_by_display', order_by='carried_by', verbose_name=_('Carried by'))
     default_ports = columns.ArrayColumn(verbose_name=_('Default ports'))
     flow_count = columns.LinkedCountColumn(
         viewname='plugins:netbox_ot:dataflow_list', url_params={'protocol_id': 'pk'}, verbose_name=_('Data flows'),
@@ -53,9 +86,10 @@ class ProtocolTable(OrganizationalModelTable):
     class Meta(OrganizationalModelTable.Meta):
         model = Protocol
         fields = (
-            'pk', 'id', 'name', 'slug', 'default_ports', 'description', 'flow_count', 'created', 'last_updated',
+            'pk', 'id', 'name', 'slug', 'carried_by', 'default_ports', 'description', 'flow_count', 'created',
+            'last_updated',
         )
-        default_columns = ('pk', 'name', 'default_ports', 'description', 'flow_count')
+        default_columns = ('pk', 'name', 'carried_by', 'default_ports', 'description', 'flow_count')
 
 
 class OTSystemTable(TenancyColumnsMixin, PrimaryModelTable):
@@ -64,7 +98,10 @@ class OTSystemTable(TenancyColumnsMixin, PrimaryModelTable):
     site = tables.Column(linkify=True, verbose_name=_('Site'))
     location = tables.Column(linkify=True, verbose_name=_('Location'))
     status = columns.ChoiceFieldColumn(verbose_name=_('Status'))
-    criticality = columns.ChoiceFieldColumn(verbose_name=_('Criticality'))
+    # Plain text: a critical system is not a problem.
+    criticality = tables.Column(
+        accessor='get_criticality_display', order_by='criticality', verbose_name=_('Criticality'),
+    )
     vendor = tables.Column(linkify=True, verbose_name=_('Vendor'))
     vendor_support = columns.ChoiceFieldColumn(verbose_name=_('Vendor support'))
     internal_network = tables.Column(linkify=True, verbose_name=_('Internal network'))
@@ -107,6 +144,7 @@ class ConduitTable(PrimaryModelTable):
         viewname='plugins:netbox_ot:dataflow_list', url_params={'conduit_id': 'pk'}, verbose_name=_('Flows passing'),
         accessor='flow_count',
     )
+    unfiltered = columns.BooleanColumn(verbose_name=_('No firewall'))
     findings = tables.TemplateColumn(
         template_code=(
             '{% load i18n %}{% if record.skips_level %}'
@@ -119,21 +157,22 @@ class ConduitTable(PrimaryModelTable):
     class Meta(PrimaryModelTable.Meta):
         model = Conduit
         fields = (
-            'pk', 'id', 'name', 'zone_a', 'zone_b', 'enforced_by', 'policy', 'flow_count', 'findings', 'description',
-            'tags', 'created', 'last_updated',
+            'pk', 'id', 'name', 'zone_a', 'zone_b', 'enforced_by', 'unfiltered', 'policy', 'flow_count', 'findings',
+            'description', 'tags', 'created', 'last_updated',
         )
         default_columns = ('pk', 'name', 'zone_a', 'zone_b', 'enforced_by', 'flow_count', 'findings')
 
 
 class DataFlowTable(PrimaryModelTable):
     id = tables.Column(linkify=True, verbose_name=_('ID'))
-    source = tables.TemplateColumn(template_code=SOURCE, orderable=False, verbose_name=_('Source'))
-    target = tables.TemplateColumn(template_code=TARGET, orderable=False, verbose_name=_('Target'))
+    source = EndColumn('source', verbose_name=_('Who connects'))
+    target = EndColumn('target', verbose_name=_('To what'))
+    over = tables.TemplateColumn(template_code=PROTOCOL, order_by='protocol', verbose_name=_('Over'))
     target_address = tables.Column(linkify=True, verbose_name=_('Target address'))
     protocol = tables.Column(linkify=True, verbose_name=_('Protocol'))
     ports = tables.Column(accessor='ports_display', orderable=False, verbose_name=_('Ports'))
     direction = columns.ChoiceFieldColumn(verbose_name=_('Data goes'))
-    purpose = columns.ChoiceFieldColumn(verbose_name=_('Purpose'))
+    purpose = tables.TemplateColumn(template_code=PURPOSE, verbose_name=_('What for'))
     needed_for_production = columns.BooleanColumn(verbose_name=_('Needed'))
     via = tables.Column(linkify=True, orderable=False, verbose_name=_('Via'))
     path = PathColumn(verbose_name=_('Path'))
@@ -145,11 +184,11 @@ class DataFlowTable(PrimaryModelTable):
     class Meta(PrimaryModelTable.Meta):
         model = DataFlow
         fields = (
-            'pk', 'id', 'source', 'target', 'target_address', 'protocol', 'ports', 'direction', 'purpose',
+            'pk', 'id', 'source', 'target', 'over', 'target_address', 'protocol', 'ports', 'direction', 'purpose',
             'needed_for_production', 'via', 'path', 'status', 'access_method', 'access_enabled', 'description', 'tags',
             'created', 'last_updated',
         )
-        default_columns = ('pk', 'id', 'source', 'target', 'protocol', 'ports', 'purpose', 'path')
+        default_columns = ('pk', 'source', 'target', 'over', 'purpose', 'path')
 
     # Set per request; an export renders without a template context.
     access = None
@@ -158,14 +197,10 @@ class DataFlowTable(PrimaryModelTable):
         self.access = Access(request.user)
         super().configure(request)
 
-    def visible_path(self, flow):
+    @cached_property
+    def paths(self):
+        """The zones and paths of the flows on this page, worked out together when the first one is drawn."""
         if self.access is None and (request := getattr(self, 'context', {}).get('request')):
             self.access = Access(request.user)
-        return self.access.path(flow) if self.access else [HIDDEN for _conduit in flow.path]
-
-
-class RemoteAccessTable(DataFlowTable):
-    """Data flows whose purpose is remote access, with how each is switched on."""
-
-    class Meta(DataFlowTable.Meta):
-        default_columns = ('pk', 'id', 'source', 'target', 'access_method', 'access_enabled', 'via')
+        rows = self.page.object_list if getattr(self, 'page', None) else self.rows
+        return FlowPaths([row.record for row in rows], self.access)

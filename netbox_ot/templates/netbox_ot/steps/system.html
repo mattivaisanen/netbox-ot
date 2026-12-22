@@ -1,0 +1,43 @@
+{% extends 'netbox_ot/steps/step.html' %}
+{% load form_helpers helpers i18n %}
+
+{% block question %}{% if form.next_to %}{% trans "What is next to it?" %}{% else %}{% trans "What is it?" %}{% endif %}{% endblock %}
+{% block explanation %}
+  {% if form.next_to %}{% blocktrans trimmed with system=form.next_to %}Site, location and network carry over from {{ system }}.{% endblocktrans %}
+  {% else %}{% trans "Only the name and site are needed." %}{% endif %}
+{% endblock %}
+
+{% block fields %}
+  {% if form.next_to and not form.is_bound %}
+    <div class="alert alert-success" role="status">{% blocktrans trimmed with url=form.next_to.get_absolute_url system=form.next_to %}<a href="{{ url }}" class="alert-link">{{ system }}</a> is saved.{% endblocktrans %}</div>
+  {% endif %}
+  {% render_errors form %}
+  {% for field in form.hidden_fields %}{{ field }}{% endfor %}
+  <div class="card">
+    <div class="card-body">
+      {% for field in form.main_fields %}
+        {% render_field field %}
+        {% if field.name == 'location_name' %}
+          <div class="row mb-3">
+            <div class="col offset-sm-3" hx-get="{% url 'plugins:netbox_ot:location_state' %}" hx-include="#id_site, #id_location_name"
+              hx-trigger="load, change from:#id_site, change from:#id_location_name"></div>
+          </div>
+        {% endif %}
+      {% endfor %}
+      <div class="row">
+        <div class="col offset-sm-3">
+          <a data-bs-toggle="collapse" href="#ot-more" role="button" aria-controls="ot-more" aria-expanded="{{ form.more_has_errors|yesno:'true,false' }}">
+            <i class="mdi mdi-chevron-down" aria-hidden="true"></i> {% trans "More: criticality, vendor, tenant, tags, custom fields" %}
+          </a>
+        </div>
+      </div>
+    </div>
+    <div class="collapse{% if form.more_has_errors %} show{% endif %}" id="ot-more">
+      <div class="card-body border-top">
+        {% for field in form.more_fields %}{% render_field field %}{% endfor %}
+        {% if form.custom_fields %}{% render_custom_fields form %}{% endif %}
+        {% if form.changelog_message %}{% render_field form.changelog_message %}{% endif %}
+      </div>
+    </div>
+  </div>
+{% endblock %}
