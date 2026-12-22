@@ -8,6 +8,9 @@ built from systems, members, flows, zones and conduits as they are now.
 - zone_map(): zones top down by level, the conduits between them and the
   OT systems in each.
 
+Both take the Access of the user looking, and hold only what that user may
+view.
+
 Templates draw the result with NetBox's own cards, borders and colour
 classes, so it follows the theme.
 """
@@ -15,12 +18,14 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 
 from django.contrib.contenttypes.models import ContentType
+from django.db.models import Prefetch
 
 from dcim.models import Device
 from virtualization.models import VirtualMachine
 
 from . import findings
-from .choices import FlowStatusChoices
+from .access import HIDDEN
+from .choices import FlowStatusChoices, ZoneLevelChoices
 from .filtersets import flows_at_systems_q
 from .models import Conduit, DataFlow, OTSystem, Zone, with_flow_count
 from .zones import ZoneResolver, crossing
@@ -48,6 +53,7 @@ class FlowBox:
 
 @dataclass
 class FlowGroup:
+    #: The zone at the far end, or HIDDEN.
     zone: object
     #: Ends outside the plant while no zone is marked "outside the plant".
     outside: bool = False
@@ -56,7 +62,11 @@ class FlowGroup:
 
     @property
     def rank(self):
-        return (-1, '') if self.outside else (self.zone.level_rank, self.zone.name)
+        if self.outside:
+            return -1, ''
+        if self.zone is HIDDEN:
+            return len(ZoneLevelChoices.values()) + 1, ''  # last, so its place says nothing about its level
+        return self.zone.level_rank, self.zone.name
 
 
 def _summary(flow, ours_is_source, ours):
@@ -74,9 +84,9 @@ def system_flows(system):
     ).select_related('target_address').prefetch_related('source', 'target', 'via')
 
 
-def system_topology(system, resolver=None):
+def system_topology(system, access, resolver=None):
     resolver = resolver or ZoneResolver()
-    flows = list(system_flows(system))
+    flows = list(system_flows(system).restrict(access.user, 'view'))
     resolver.prime_flows(flows)
     device_ids, vm_ids = resolver.system_members(system.pk)
     types = ContentType.objects.get_for_models(OTSystem, Device, VirtualMachine)
@@ -112,11 +122,13 @@ def system_topology(system, resolver=None):
         zone = min(far_zones, key=lambda z: (z.level_rank, z.name)) if far_zones else None
         if zone is None and far_external:
             group = groups.setdefault('outside', FlowGroup(None, outside=True))
+        elif access.shown(zone) is HIDDEN:
+            group = groups.setdefault('hidden', FlowGroup(HIDDEN))
         else:
             group = groups.setdefault(zone.pk if zone else None, FlowGroup(zone))
         # The conduits of its confirmed path, as the firewalls this group of flows depends on.
-        for conduit in resolver.route(flow).confirmed:
-            if conduit and conduit not in group.conduits:
+        for conduit in access.visible(filter(None, resolver.route(flow).confirmed)):
+            if conduit not in group.conduits:
                 group.conduits.append(conduit)
         group.boxes.append(FlowBox(flow, far, _summary(flow, source_ours, ours), state))
 
@@ -125,7 +137,10 @@ def system_topology(system, resolver=None):
     # Higher levels to the left, lower to the right, so the picture reads top-down like the zone map.
     middle = (len(ordered) + 1) // 2
     members = sorted(
-        [*system.devices.select_related('role'), *system.virtual_machines.select_related('role')],
+        [
+            *system.devices.restrict(access.user, 'view').select_related('role'),
+            *system.virtual_machines.restrict(access.user, 'view').select_related('role'),
+        ],
         key=lambda member: str(member),
     )
     return {
@@ -134,7 +149,9 @@ def system_topology(system, resolver=None):
         'same_zone': same_zone.boxes,
         'inside': inside,
         'members': members,
-        'zones': sorted(resolver.system_zones(system.pk), key=lambda z: (z.level_rank, z.name)),
+        'zones': sorted(
+            access.visible(resolver.system_zones(system.pk)), key=lambda z: (z.level_rank, z.name),
+        ),
         'flow_count': len(flows),
     }
 
@@ -147,14 +164,15 @@ class Band:
     conduits_below: list = field(default_factory=list)
 
 
-def zone_map(systems=None, resolver=None):
+def zone_map(access, systems=None, resolver=None):
     """
     {'bands': [Band, ...] top down, 'skipping': conduits between zones that
-    are not next to each other, 'crossings': flows with no route}.
+    are not next to each other, 'crossings': flows with no route}. A conduit
+    is on the map only when both its zones are.
     """
     resolver = resolver or ZoneResolver()
     zones = sorted(Zone.objects.all(), key=lambda zone: (zone.level_rank, zone.name))
-    systems = list(OTSystem.objects.all() if systems is None else systems)
+    systems = access.visible(OTSystem.objects.all() if systems is None else systems)
     resolver.prime_systems(system.pk for system in systems)
     in_zone = defaultdict(list)
     for system in systems:
@@ -166,11 +184,18 @@ def zone_map(systems=None, resolver=None):
         frozenset((upper.zone.pk, lower.zone.pk)): upper for upper, lower in zip(bands, bands[1:])
     }
     skipping = []
-    conduits = with_flow_count(Conduit.objects.select_related('zone_a', 'zone_b').prefetch_related('enforced_by'))
-    for conduit in conduits:
+    shown_zones = {zone.pk for zone in access.visible(zones)}
+    conduits = with_flow_count(Conduit.objects.restrict(access.user, 'view').select_related('zone_a', 'zone_b'))
+    for conduit in conduits.prefetch_related(
+        Prefetch('enforced_by', queryset=Device.objects.restrict(access.user, 'view')),
+    ):
+        if not conduit.zone_ids <= shown_zones:
+            continue
         if band := neighbours.get(conduit.zone_ids):
             band.conduits_below.append(conduit)
         else:
             skipping.append(conduit)
-    crossings = findings.all_findings(keys={findings.FLOW_WITHOUT_CONDUIT})
+    crossings = access.visible_rows(findings.all_findings(keys={findings.FLOW_WITHOUT_CONDUIT}, name=access.name))
+    # Left out only now: which zones are next to each other is worked out from all of them.
+    bands = [band for band in bands if band.zone.pk in shown_zones]
     return {'bands': bands, 'skipping': skipping, 'crossings': crossings}

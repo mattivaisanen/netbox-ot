@@ -81,6 +81,24 @@ def _netbox_fk(to, on_delete, **kwargs):
     return models.ForeignKey(to=to, on_delete=on_delete, db_constraint=False, **kwargs)
 
 
+class LogsLinks:
+    """
+    Puts the many-to-many fields in `logged_links` in the change log.
+
+    NetBox leaves out relations that have their own link table, and then sees
+    no change when only a member, prefix or firewall was added or removed.
+    """
+    logged_links = ()
+
+    def serialize_object(self, exclude=None):
+        data = super().serialize_object(exclude=exclude)
+        # An object that isn't saved yet has no links to read.
+        if self.pk:
+            for name in set(self.logged_links) - set(exclude or ()):
+                data[name] = list(getattr(self, name).order_by('pk').values_list('pk', flat=True))
+        return data
+
+
 class SystemKind(OrganizationalModel):
     """What an OT system is: production machine, material handling, ..."""
 
@@ -104,7 +122,7 @@ class Protocol(OrganizationalModel):
         verbose_name_plural = _('protocols')
 
 
-class OTSystem(ContactsMixin, PrimaryModel):
+class OTSystem(LogsLinks, ContactsMixin, PrimaryModel):
     """
     A machining centre, an automated storage system, an FMS: one record. It
     may have many devices, one, or none at all.
@@ -172,6 +190,7 @@ class OTSystem(ContactsMixin, PrimaryModel):
     )
 
     clone_fields = ('kind', 'site', 'location', 'status', 'criticality', 'vendor', 'tenant')
+    logged_links = ('devices', 'virtual_machines')
 
     class Meta:
         ordering = ('site', 'name')
@@ -219,7 +238,7 @@ class SystemVirtualMachine(models.Model):
         )
 
 
-class Zone(PrimaryModel):
+class Zone(LogsLinks, PrimaryModel):
     """
     A group of networks that share a security level, in the IEC 62443 sense:
     a place. Internet and Enterprise IT are zones too, so a flow to
@@ -253,6 +272,8 @@ class Zone(PrimaryModel):
         related_query_name='target_zone',
     )
 
+    logged_links = ('prefixes',)
+
     class Meta:
         ordering = ('name',)
         verbose_name = _('zone')
@@ -277,7 +298,7 @@ class ZonePrefix(models.Model):
         constraints = (models.UniqueConstraint(fields=('prefix',), name='netbox_ot_zoneprefix_unique_prefix'),)
 
 
-class Conduit(PrimaryModel):
+class Conduit(LogsLinks, PrimaryModel):
     """
     One firewall crossing between two neighbouring zones: a door between two
     places. A data flow may pass several on its way. The firewall holds the
@@ -301,6 +322,8 @@ class Conduit(PrimaryModel):
         verbose_name=_('policy'), max_length=200, blank=True,
         help_text=_('Where the rule set is, as text or a link. Not the rules themselves.'),
     )
+
+    logged_links = ('enforced_by',)
 
     class Meta:
         ordering = ('name',)

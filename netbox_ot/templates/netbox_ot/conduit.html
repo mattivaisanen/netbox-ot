@@ -14,7 +14,7 @@
         <tr><th scope="row">{% trans "Zones" %}</th><td>{{ object.zone_a|linkify }} <i class="mdi mdi-swap-horizontal" aria-hidden="true"></i> {{ object.zone_b|linkify }}</td></tr>
         <tr>
           <th scope="row">{% trans "Enforced by" %}</th>
-          <td>{% for device in object.enforced_by.all %}{{ device|linkify }}{% if not forloop.last %}, {% endif %}{% empty %}{{ ''|placeholder }}{% endfor %}</td>
+          <td>{% for device in enforced_by %}{{ device|linkify }}{% if not forloop.last %}, {% endif %}{% empty %}{{ ''|placeholder }}{% endfor %}</td>
         </tr>
         <tr>
           <th scope="row">{% trans "Policy" %}</th>

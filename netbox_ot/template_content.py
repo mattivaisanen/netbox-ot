@@ -21,6 +21,7 @@ from django.utils.translation import gettext as _
 from netbox.plugins import PluginTemplateExtension
 
 from . import public
+from .access import Access
 from .models import Conduit, OTSystem, Zone, ZonePrefix
 from .zones import ZoneResolver
 
@@ -49,11 +50,11 @@ class MemberCard(PluginTemplateExtension):
             return ''
         obj = self.context['object']
         user = self.context['request'].user
-        system = public.system_of(obj)
-        zones = sorted(ZoneResolver().zones_of(obj), key=str)
+        access = Access(user)
+        system = access.shown(public.system_of(obj))
+        zones = sorted(access.visible(ZoneResolver().zones_of(obj)), key=str)
         is_device = obj._meta.model_name == 'device'
-        conduits = list(Conduit.objects.filter(enforced_by=obj).select_related('zone_a', 'zone_b')) \
-            if is_device else []
+        conduits = list(Conduit.objects.restrict(user, 'view').filter(enforced_by=obj)) if is_device else []
         if system is None and not zones and not conduits:
             return ''
         add_to_system_url = add_conduit_url = None
@@ -78,11 +79,14 @@ class PrefixCard(PluginTemplateExtension):
         if not _can_view(self.context):
             return ''
         prefix = self.context['object']
+        user = self.context['request'].user
         membership = ZonePrefix.objects.filter(prefix=prefix).select_related('zone').first()
         zone = membership.zone if membership else ZoneResolver().zone_of_prefix(prefix)
-        systems = OTSystem.objects.filter(internal_network=prefix.vrf_id) if prefix.vrf_id else OTSystem.objects.none()
+        zone = Access(user).shown(zone)
+        systems = OTSystem.objects.restrict(user, 'view').filter(internal_network=prefix.vrf_id) \
+            if prefix.vrf_id else OTSystem.objects.none()
         set_zone_url = None
-        if self.context['request'].user.has_perm('netbox_ot.change_zone'):
+        if user.has_perm('netbox_ot.change_zone'):
             set_zone_url = _url('prefix_set_zone', id=prefix.pk, return_url=prefix.get_absolute_url())
         return self.render(TEMPLATE, extra_context={
             'zones': [zone] if zone else [], 'zone_inherited': zone and membership is None, 'systems': systems,
@@ -109,7 +113,9 @@ class VRFCard(PluginTemplateExtension):
     def right_page(self):
         if not _can_view(self.context):
             return ''
-        systems = OTSystem.objects.filter(internal_network=self.context['object'])
+        systems = OTSystem.objects.restrict(self.context['request'].user, 'view').filter(
+            internal_network=self.context['object'],
+        )
         if not systems.exists():
             return ''
         return self.render(TEMPLATE, extra_context={'systems': systems})

@@ -56,3 +56,18 @@ New:
 - REST API for all objects, and `netbox_ot.public` for other plugins
   (API version 1).
 - `prepare_ot_uninstall` command for removing the plugin cleanly.
+
+Changed:
+
+- System pages, topology, the zone map, reports and the OT cards on
+  NetBox's own pages leave out members, addresses, zones, conduits, data
+  flows and contacts the user has no permission to view. Users with limited
+  permissions may see less than before; see
+  [Permissions](docs/installation.md#permissions).
+
+Fixed:
+
+- Adding or removing a system's devices and virtual machines, a zone's
+  prefixes or a conduit's firewalls is now in the change log.
+- `migrate netbox_ot zero` works when there are data flows.
+- **Set zone** returns only to pages of this NetBox.

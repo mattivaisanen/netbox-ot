@@ -1,10 +1,29 @@
 """Small helpers that build NetBox objects for the tests."""
 from django.contrib.auth import get_user_model
 
+from core.models import ObjectType
 from dcim.models import Device, DeviceRole, DeviceType, Interface, Manufacturer, Site
 from ipam.models import VRF, IPAddress, Prefix
+from users.models import ObjectPermission
 
 from ..models import DataFlow, OTSystem, Protocol, Zone
+
+
+def make_user(name, *permissions):
+    """A user with only these permissions, each as 'app.action_model'."""
+    user = get_user_model().objects.create_user(username=name)
+    for permission in permissions:
+        grant(user, permission)
+    return user
+
+
+def grant(user, permission, constraints=None):
+    """Give `user` one 'app.action_model' permission, on the objects matching `constraints` when given."""
+    app_label, codename = permission.split('.')
+    action, model = codename.split('_')
+    granted = ObjectPermission.objects.create(name=permission, actions=[action], constraints=constraints)
+    granted.object_types.add(ObjectType.objects.get_by_natural_key(app_label, model))
+    granted.users.add(user)
 
 
 def make_superuser(name='admin'):

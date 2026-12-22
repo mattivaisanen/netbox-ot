@@ -122,7 +122,8 @@ needs.
 ## Uninstalling
 
 The plugin never changes NetBox's own tables, so devices, addresses, VRFs
-and contacts stay. To remove it cleanly:
+and contacts stay. The OT data itself is deleted, so make a backup first if
+you may need it. To remove the plugin cleanly:
 
 ```bash
 cd /opt/netbox/netbox
