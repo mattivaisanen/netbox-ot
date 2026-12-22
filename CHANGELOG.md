@@ -14,18 +14,18 @@ New:
   the plant is given by name only and belongs to the zones at the Outside
   level.
 - Zone levels run from Outside through Level 5 to Level 0, with the DMZ.
-  An empty zone list offers **Create starter zones**.
-- **What is documented** on each system: a checklist that fills itself
+  An empty zone list offers **Create Starter Zones**.
+- **What Is Documented** on each system: a checklist that fills itself
   (devices, owner, zones, flows, confirmed paths, remote access, notes),
   with a link to close each gap.
 - Each data flow has a path: the conduits it passes, in order. The plugin
-  suggests it from the conduits that exist and **Confirm path** stores it;
+  suggests it from the conduits that exist and **Confirm Path** stores it;
   a confirmed path that stops fitting shows as a finding again. A flow can
   pass **via** a proxy or jump host. Findings warn when a conduit skips the
   DMZ and when a flow passes the DMZ without stopping.
 - Remote access as data flows with the remote access purpose, with method,
   how access is switched on, procedure and users.
-- **Create internal network** on a system: makes the VRF and prefix for a
+- **Create Internal Network** on a system: makes the VRF and prefix for a
   machine's own LAN and puts the prefix in a zone.
 - Topology tab on each system and **OT → Topology** with the plant-wide
   zone map.
@@ -41,10 +41,10 @@ New:
 - OT system and zone shown on device, virtual machine, prefix and VRF
   pages; an **OT systems** tab on locations.
 - Document from NetBox's own pages: a **Data flows** tab on devices and
-  VMs with **Add data flow** and **Add remote access**, **Add to OT
-  system** and **Add conduit** on the device's OT card, **Set zone** on a
+  VMs with **Add Data Flow** and **Add Remote Access**, **Add to OT
+  System** and **Add Conduit** on the device's OT card, **Set Zone** on a
   prefix and for every prefix a filtered prefix list shows, and **Add OT
-  system** on locations.
+  System** on locations.
 - Remote access has a short form of its own; the data flow form no longer
   shows the remote access fields.
 - System kinds and protocols are lists edited in the web UI under
@@ -64,10 +64,13 @@ Changed:
   flows and contacts the user has no permission to view. Users with limited
   permissions may see less than before; see
   [Permissions](docs/installation.md#permissions).
-- **Create internal network**, **Create starter zones** and **Confirm
-  path** follow the constraints set on a permission.
+- **Create Internal Network**, **Create Starter Zones** and **Confirm
+  Path** follow the constraints set on a permission.
 - Text in CSV files that would start a formula in a spreadsheet gets a
   leading `'`.
+- Button labels, page titles and card headings use capital letters like
+  the rest of NetBox. Explanations are under the page title.
+- Findings and Topology have the same filter bar, with **Clear**.
 - Python 3.12 or later is required, as in NetBox 4.7.
 - `migrate` and other `manage.py` commands warn about wrong values in the
   plugin's settings.
@@ -77,12 +80,13 @@ Fixed:
 - Adding or removing a system's devices and virtual machines, a zone's
   prefixes or a conduit's firewalls is now in the change log.
 - `migrate netbox_ot zero` works when there are data flows.
-- **Set zone** returns only to pages of this NetBox.
+- **Set Zone** returns only to pages of this NetBox.
 - Conduits and data flows made through the REST API get their automatic
   name and default ports. An existing conduit without a name gets one.
 - The REST API answers with a message when a prefix is already in another
   zone.
 - **Clone** on a data flow keeps its source, target and via.
+- The filter fields and button on the Findings page are in line.
 - Automatic conduit names work for zones with long names.
 - A filter in a report's address that is not a number is ignored instead of
   giving a server error.

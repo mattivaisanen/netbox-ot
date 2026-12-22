@@ -104,7 +104,7 @@ class PrefixListButtons(PluginTemplateExtension):
             return ''
         params = {key: value for key, value in request.GET.lists() if key not in ('page', 'per_page', 'sort')}
         query = urlencode({**params, 'return_url': request.get_full_path()}, doseq=True)
-        return _button(f"{reverse('plugins:netbox_ot:prefix_set_zone')}?{query}", _('Set zone'), 'mdi-shield-outline')
+        return _button(f"{reverse('plugins:netbox_ot:prefix_set_zone')}?{query}", _('Set Zone'), 'mdi-shield-outline')
 
 
 class VRFCard(PluginTemplateExtension):
@@ -130,7 +130,7 @@ class LocationButtons(PluginTemplateExtension):
             return ''
         location = self.context['object']
         url = _url('otsystem_add', site=location.site_id, location=location.pk, return_url=location.get_absolute_url())
-        return _button(url, _('Add OT system'))
+        return _button(url, _('Add OT System'))
 
 
 class StarterZonesButton(PluginTemplateExtension):

@@ -617,7 +617,7 @@ class DataFlowBulkEditForm(PrimaryModelBulkEditForm):
     model = DataFlow
     fieldsets = (
         FieldSet('protocol', 'direction', 'purpose', 'needed_for_production'),
-        FieldSet('access_method', 'access_enabled', name=_('Remote access')),
+        FieldSet('access_method', 'access_enabled', name=_('Remote Access')),
         FieldSet('status', 'description', name=_('Details')),
     )
     nullable_fields = ('access_method', 'access_enabled', 'description', 'comments')
@@ -673,7 +673,7 @@ class DataFlowFilterForm(PrimaryModelFilterSetForm):
         FieldSet(
             'system_id', 'protocol_id', 'port', 'purpose', 'needed_for_production', 'outside', name=_('Conversation'),
         ),
-        FieldSet('access_method', 'access_enabled', name=_('Remote access')),
+        FieldSet('access_method', 'access_enabled', name=_('Remote Access')),
         FieldSet('conduit_id', 'status', name=_('Details')),
     )
     system_id = DynamicModelMultipleChoiceField(

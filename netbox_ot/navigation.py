@@ -38,7 +38,7 @@ menu = PluginMenu(
                 _add('plugins:netbox_ot:dataflow_add_remote_access', 'netbox_ot.add_dataflow'),
             ),
         )),
-        (_('Plant network'), (
+        (_('Plant Network'), (
             _item('zone', _('Zones')),
             _item('conduit', _('Conduits')),
             _report('topology', _('Topology'), 'netbox_ot.view_zone'),

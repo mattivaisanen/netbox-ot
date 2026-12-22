@@ -52,7 +52,7 @@
     {% endif %}
     {% if object.is_remote_access or object.access_method or object.access_enabled or object.procedure %}
       <div class="card">
-        <h2 class="card-header">{% trans "Remote access" %}</h2>
+        <h2 class="card-header">{% trans "Remote Access" %}</h2>
         <table class="table table-hover attr-table">
           <tr><th scope="row">{% trans "Method" %}</th><td>{{ object.get_access_method_display|placeholder }}</td></tr>
           <tr>

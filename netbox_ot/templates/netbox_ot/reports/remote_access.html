@@ -1,13 +1,12 @@
 {% extends 'netbox_ot/reports/_report.html' %}
 {% load helpers i18n %}
 
-{% block content %}
-<p class="text-secondary">
-  {% blocktrans trimmed %}
+{% block subtitle %}<div class="text-secondary">{% blocktrans trimmed %}
     Every way someone outside the plant can reach a system: the data flows whose purpose is remote access, how each
     is switched on, and who uses it.
-  {% endblocktrans %}
-</p>
+  {% endblocktrans %}</div>{% endblock %}
+
+{% block content %}
 <div class="card">
   <div class="table-responsive">
     <table class="table table-hover">

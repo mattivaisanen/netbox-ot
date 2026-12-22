@@ -12,7 +12,7 @@ auditor's questions about it.
 
 - **OT systems**: one record per machine or application, with its devices,
   contacts, operating notes and recovery notes. A name is enough to start.
-- **What is documented**: a checklist on each system that shows what is
+- **What Is Documented**: a checklist on each system that shows what is
   still missing.
 - **Zones**: networks that share a level of protection. A device's zone
   follows from its IP addresses.
@@ -22,7 +22,7 @@ auditor's questions about it.
   confirmed by a person.
 - **Remote access**: every way in from outside, how it is switched on and
   who uses it.
-- **Create internal network**: a separate VRF for each machine's own LAN, so
+- **Create Internal Network**: a separate VRF for each machine's own LAN, so
   machines can reuse the same addresses.
 - **Topology**: a picture of each system and a zone map of the plant.
 - **Findings and audit report**: what needs attention, and a printable
