@@ -339,14 +339,14 @@ class AuditView(ReportView):
     def zip_response(self, context):
         sections = {
             'scope.csv': (
-                ['Scope', 'Made at', 'Made by'], [[context['scope'], context['made_at'], context['made_by']]],
+                ['Scope', 'Created at', 'Created by'], [[context['scope'], context['made_at'], context['made_by']]],
             ),
-            'zones.csv': (['Zone', 'Level', 'SL-T', 'Conduits to the next zone down'], [
+            'zones.csv': (['Zone', 'Level', 'SL-T', 'Conduits to the next lower zone'], [
                 [band.zone, band.zone.get_level_display(), band.zone.security_level_target or '',
                  ', '.join(f'{c} ({", ".join(str(d) for d in c.enforced_by.all())})' for c in band.conduits_below)]
                 for band in context['zone_map']['bands']
             ]),
-            'systems.csv': (['System', 'Kind', 'Location', 'Criticality', 'Vendor support', 'Owner'], [
+            'systems.csv': (['System', 'Type', 'Location', 'Criticality', 'Vendor support', 'Owner'], [
                 [row['system'].name, row['system'].kind or '', row['system'].location or row['system'].site,
                  row['system'].get_criticality_display(), row['system'].get_vendor_support_display(),
                  row['owner'] or '']

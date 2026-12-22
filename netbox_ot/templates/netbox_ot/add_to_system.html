@@ -15,7 +15,7 @@
       <div class="d-flex justify-content-between my-3">
         {% if perms.netbox_ot.add_otsystem %}
           <a href="{% url 'plugins:netbox_ot:otsystem_add' %}?site={{ object.site_id|default:'' }}{% if object.location_id %}&location={{ object.location_id }}{% endif %}&{% if object|meta:'model_name' == 'device' %}devices{% else %}virtual_machines{% endif %}={{ object.pk }}&return_url={{ return_url }}" class="btn btn-outline-primary">
-            {% trans "New OT System Instead" %}
+            {% trans "Create New OT System" %}
           </a>
         {% else %}<span></span>{% endif %}
         <span>

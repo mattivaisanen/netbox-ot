@@ -35,7 +35,7 @@
         {% for prefix in prefixes %}
           <tr><td>{{ prefix|linkify }}</td><td>{{ prefix.vrf|default_if_none:_("Global") }}</td></tr>
         {% empty %}
-          <tr><td class="text-muted">{% trans "None. A zone without prefixes can still be the end of a data flow, such as Internet." %}</td></tr>
+          <tr><td class="text-muted">{% trans "This zone has no prefixes. It can still be the end of a data flow, for example the internet." %}</td></tr>
         {% endfor %}
       </table>
     </div>

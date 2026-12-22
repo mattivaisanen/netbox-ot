@@ -17,12 +17,12 @@ tells you which zone each device is in and which conduits a flow passes.
 | Systems | OT Systems, Data Flows, Remote Access |
 | Plant Network | Zones, Conduits, Topology |
 | Review | Findings, Audit Report |
-| Lists | System Kinds, Protocols |
+| Lists | System Types, Protocols |
 
 ## Start with the systems
 
 The kinds of system and the protocols are lists you can change under
-**OT → Lists** (System Kinds, Protocols). A protocol's **default ports**
+**OT → Lists** (System Types, Protocols). A protocol's **default ports**
 (OPC UA 4840, Modbus TCP 502, ...) are filled in on a data flow that gives
 no ports of its own.
 
@@ -44,11 +44,11 @@ Then, as you know more:
 - **Recovery notes**: where backups, install media and licences are.
 
 The system page shows the record, its notes, contacts and a summary, and a
-**What Is Documented** card: a checklist that fills itself from what is
+**Documentation Status** card: a checklist that fills itself from what is
 recorded (devices, system owner, zones, data flows, confirmed paths, remote
 access, operating and recovery notes). Each open line links to the form
 that closes it. A system with no devices, data flows or notes is shown as
-the finding **Known by name only**. Its tabs:
+the finding **No details recorded**. Its tabs:
 
 - **Network**: each member with its role, addresses on the machine network
   and on the plant network, and its zone; the system's NAT.
@@ -84,14 +84,14 @@ zone of its own fall into the zone of the containing prefix in the same VRF.
 A zone's **Level** is its Purdue level: Outside (the internet, a vendor's
 network), Level 5, Level 4, DMZ, Level 3 down to Level 0. The zone map draws
 zones in that order. While there are no zones, the zone list offers
-**Create Starter Zones**: Internet (Outside), Enterprise (Level 4),
+**Create Default Zones**: Internet (Outside), Enterprise (Level 4),
 Industrial DMZ, Site operations (Level 3) and Area control (Level 2). Each is
 an ordinary zone to rename or delete.
 
 A device is in the zones of its IP addresses, and a system in the zones of
 its members.
 
-Zones are places, conduits are doors, flows are journeys. A **conduit** is
+Zones group networks, conduits connect zones, and data flows pass through conduits. A **conduit** is
 one firewall crossing between two neighbouring zones. It points at the
 firewall that enforces it and says where the rule set is. It does not hold
 the rules. A flow may pass several conduits: a PLC in a cell reaching the
@@ -108,17 +108,17 @@ connection to target". Each end is an OT system, a device, a virtual
 machine, a prefix or a zone. An end outside the plant (a vendor's cloud
 service, a remote engineer) needs no NetBox object: leave the object empty
 and type its name under **Outside source** or **Outside target**. Ends given
-by name are in the zones at the **Outside** level, so their path can be
+by name are in the zones at the **External** level, so their path can be
 checked. Use the system as the end when the servers
 behind it change more often than the machine; use a device when it matters
 which one (remote access to one HMI, a NAT target).
 
 The form reads like the flow's sentence: the **source** talks to the
-target, **over** a protocol and ports, **for** a purpose. **Data goes**
+target, **over** a protocol and ports, **for** a purpose. **Data direction**
 says which way the data goes (source to target, target to source, both
 ways), separately from who opens the connection: the source always opens
 it, and data can still flow back. **Target address** (under NAT) is the
-address actually dialled when it is not the target's own. **Needed for production** marks flows production stops without;
+address actually dialled when it is not the target's own. **Required for production** marks flows production stops without;
 other plugins can read those as dependencies.
 
 ### Path
@@ -130,9 +130,9 @@ When the two ends are in different zones, the flow's page shows its
   that exist. Nobody has vouched for it yet, so it is a finding (**Path not
   confirmed**) until someone clicks **Confirm Path**.
 - **Confirmed**: someone looked and agreed. The page says when and who.
-- **No route**: no conduits lead from the source's zone to the target's.
+- **No path**: no conduits lead from the source's zone to the target's.
   **Add Conduit** opens the conduit form with the zones filled in.
-- **No longer fits**: a conduit on the confirmed path was deleted or moved
+- **No longer valid**: a conduit on the confirmed path was deleted or moved
   to other zones, or an end moved to another zone. Confirm the new
   suggestion or edit the path.
 
@@ -143,8 +143,7 @@ passes it, which is what a firewall owner reviews.
 **Via** is a device or virtual machine the connection ends at on the way,
 such as a proxy or jump host in the DMZ. The path then runs from the source
 to the via, then from the via to the target. A flow whose path goes
-through the DMZ without a via there is shown as **Passes the DMZ without
-stopping**: traffic between the plant and IT should end in the DMZ.
+through the DMZ without a via there is shown as **Passes through the DMZ without stopping**: traffic between the plant and IT should end in the DMZ.
 
 The plugin never refuses a flow; these are warnings.
 
@@ -168,7 +167,7 @@ flow form leaves these fields out.
 
 Each finding shows on the object it is about: the system page (with its
 flows' findings), the data flow, the conduit and the zone. The conduit list
-has a **Findings** column and a **Flows passing** column.
+has a **Findings** column and a **Data flows** column.
 
 | Page | Shows |
 |---|---|
@@ -178,12 +177,12 @@ has a **Findings** column and a **Flows passing** column.
 
 | Finding | On | When |
 |---|---|---|
-| No route | Data flow | It leaves its zone and no conduits lead to its target. |
+| No path | Data flow | It leaves its zone and no conduits lead to its target. |
 | Path not confirmed | Data flow | Nobody confirmed its path, or the confirmed path no longer fits. |
-| Passes the DMZ without stopping | Data flow | Its path goes through the DMZ with no via there. |
+| Passes through the DMZ without stopping | Data flow | Its path goes through the DMZ with no via there. |
 | Conduit skips a level | Conduit | It joins levels 0 to 3 straight to level 4, level 5 or Outside. |
 | Vendor support ended | OT system | Vendor support is Ended. |
-| Known by name only | OT system | No devices, data flows or notes. |
+| No details recorded | OT system | No devices, data flows or notes. |
 | No system owner | OT system | No contact in the owner role. |
 
 Findings warn; nothing is ever refused. These pages can be downloaded as

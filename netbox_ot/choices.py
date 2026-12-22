@@ -22,8 +22,8 @@ class SystemStatusChoices(ChoiceSet):
         (PLANNED, _('Planned'), 'cyan'),
         (PRODUCTION, _('In production'), 'green'),
         (STANDBY, _('Standby'), 'blue'),
-        (RETIRING, _('Being retired'), 'orange'),
-        (RETIRED, _('Retired'), 'gray'),
+        (RETIRING, _('Being decommissioned'), 'orange'),
+        (RETIRED, _('Decommissioned'), 'gray'),
     ]
 
 
@@ -72,7 +72,7 @@ class ZoneLevelChoices(ChoiceSet):
     ABOVE_DMZ = ('4', '5', OUTSIDE)
 
     CHOICES = [
-        (OUTSIDE, _('Outside')),
+        (OUTSIDE, _('External')),
         ('5', _('Level 5')),
         ('4', _('Level 4')),
         ('dmz', _('DMZ')),
@@ -92,7 +92,7 @@ class DirectionChoices(ChoiceSet):
     CHOICES = (
         (TO_TARGET, _('Source to target')),
         (FROM_TARGET, _('Target to source')),
-        (BOTH, _('Both ways')),
+        (BOTH, _('Both directions')),
     )
 
 
@@ -108,7 +108,7 @@ class PurposeChoices(ChoiceSet):
         ('remote_access', _('Remote access')),
         ('monitoring', _('Monitoring')),
         ('engineering', _('Engineering')),
-        ('time_sync', _('Time sync')),
+        ('time_sync', _('Time synchronization')),
         ('updates', _('Updates')),
         ('backup', _('Backup')),
         ('other', _('Other')),
@@ -123,7 +123,7 @@ class FlowStatusChoices(ChoiceSet):
     CHOICES = (
         (PLANNED, _('Planned'), 'cyan'),
         (ACTIVE, _('Active'), 'green'),
-        (RETIRED, _('Retired'), 'gray'),
+        (RETIRED, _('Decommissioned'), 'gray'),
     )
 
 
@@ -149,6 +149,6 @@ class AccessEnabledChoices(ChoiceSet):
     CHOICES = (
         (ALWAYS, _('Always on'), 'red'),
         (ON_REQUEST, _('On request'), 'orange'),
-        (KEY_SWITCH, _('Key switch'), 'blue'),
+        (KEY_SWITCH, _('Key-operated switch'), 'blue'),
         (DISABLED, _('Disabled'), 'gray'),
     )

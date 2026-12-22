@@ -27,7 +27,8 @@ from .paths import skips_level
 from .zones import ZoneResolver
 
 #: The plugin's mental model, said once under the title of each plant network list.
-MODEL_SENTENCE = gettext_lazy('Zones are places, conduits are doors, flows are journeys.')
+MODEL_SENTENCE = gettext_lazy('Zones group networks, conduits connect zones, and data flows go through '
+                              'conduits.')
 
 
 class IntroListView(generic.ObjectListView):
@@ -414,14 +415,15 @@ class InternalNetworkView(ConditionalLoginRequiredMixin, View):
             return render(request, self.template_name, {'object': system, 'form': form})
         zone = form.cleaned_data['zone']
         if zone and not request.user.has_perm('netbox_ot.change_zone', zone):
-            form.add_error('zone', _('You may not change this zone.'))
+            form.add_error('zone', _('You do not have permission to change this zone.'))
             return render(request, self.template_name, {'object': system, 'form': form})
         try:
             vrf, prefix = self._create(request.user, system, zone, form.cleaned_data)
         except PermissionsViolation:
-            form.add_error(None, _('Your permissions do not allow a VRF or prefix like this.'))
+            form.add_error(None, _('You do not have permission to add this VRF or prefix.'))
             return render(request, self.template_name, {'object': system, 'form': form})
-        messages.success(request, _('Created VRF {vrf} with prefix {prefix}.').format(vrf=vrf, prefix=prefix))
+        messages.success(request, _('The VRF {vrf} with the prefix {prefix} was '
+                                    'created.').format(vrf=vrf, prefix=prefix))
         return redirect(system.get_absolute_url())
 
     @staticmethod
@@ -456,7 +458,8 @@ class InternalNetworkView(ConditionalLoginRequiredMixin, View):
 @register_model_view(Zone, 'list', path='', detail=False)
 class ZoneListView(IntroListView):
     intro = gettext_lazy(
-        'A zone is networks with the same protection: one cell, the plant floor, the office, the internet.'
+        'A zone is a group of networks with the same protection, for example one cell, the plant floor, the '
+        'office or the internet.'
     )
     queryset = Zone.objects.prefetch_related('tags')
     filterset = filtersets.ZoneFilterSet
@@ -527,10 +530,10 @@ class StarterZonesView(ConditionalLoginRequiredMixin, View):
                         created.append(zone)
                 _check_result(request.user, *(('netbox_ot.add_zone', zone) for zone in created))
         except PermissionsViolation:
-            messages.error(request, _('Your permissions do not allow all of the starter zones.'))
+            messages.error(request, _('You do not have permission to create all of the default zones.'))
             return redirect('plugins:netbox_ot:zone_list')
         messages.success(
-            request, _('Created {count} zones. Rename or delete them as you like.').format(count=len(created)),
+            request, _('Created zones: {count}. You can rename or delete them.').format(count=len(created)),
         )
         return redirect('plugins:netbox_ot:zone_list')
 
@@ -575,8 +578,8 @@ class ZoneBulkDeleteView(generic.BulkDeleteView):
 @register_model_view(Conduit, 'list', path='', detail=False)
 class ConduitListView(IntroListView):
     intro = gettext_lazy(
-        'A conduit is one firewall crossing between two neighbouring zones. A flow may pass several; the plugin '
-        'finds them.'
+        'A conduit is a controlled connection between two neighboring zones, for example through a firewall. '
+        'One data flow can pass through several conduits, and the plugin finds them automatically.'
     )
     queryset = with_flow_count(
         Conduit.objects.select_related('zone_a', 'zone_b').prefetch_related('tags'),
@@ -648,7 +651,8 @@ class ConduitBulkDeleteView(generic.BulkDeleteView):
 
 @register_model_view(DataFlow, 'list', path='', detail=False)
 class DataFlowListView(IntroListView):
-    intro = gettext_lazy('A data flow reads as "source talks to target over a protocol, for a purpose".')
+    intro = gettext_lazy('A data flow shows which source connects to which target, with which protocol and '
+                         'for what purpose.')
     queryset = DataFlow.objects.select_related('protocol', 'target_address').prefetch_related(
         'source', 'target', 'via', 'tags',
     )
@@ -730,7 +734,7 @@ class DataFlowConfirmPathView(ConditionalLoginRequiredMixin, View):
         flow = get_object_or_404(DataFlow.objects.restrict(request.user, 'change'), pk=pk)
         route = ZoneResolver().route(flow)
         if route.suggestion is None:
-            messages.error(request, _('No conduits lead to the target, so there is no path to confirm.'))
+            messages.error(request, _('No conduits connect to the target, so there is no path to confirm.'))
             return redirect(flow.get_absolute_url())
         try:
             with transaction.atomic():
@@ -739,9 +743,9 @@ class DataFlowConfirmPathView(ConditionalLoginRequiredMixin, View):
                 flow.save()
                 _check_result(request.user, ('netbox_ot.change_dataflow', flow))
         except PermissionsViolation:
-            messages.error(request, _('Your permissions do not allow this change.'))
+            messages.error(request, _('You do not have permission to make this change.'))
             return redirect(flow.get_absolute_url())
-        messages.success(request, _('Path confirmed.'))
+        messages.success(request, _('The path was confirmed.'))
         return redirect(flow.get_absolute_url())
 
 
@@ -871,7 +875,7 @@ class AddToSystemView(ConditionalLoginRequiredMixin, View):
         system.snapshot()
         members = system.devices if isinstance(obj, Device) else system.virtual_machines
         members.add(obj)
-        messages.success(request, _('Added {obj} to {system}.').format(obj=obj, system=system))
+        messages.success(request, _('{obj} was added to {system}.').format(obj=obj, system=system))
         return redirect(obj.get_absolute_url())
 
 
@@ -918,7 +922,7 @@ class SetZoneView(ConditionalLoginRequiredMixin, GetReturnURLMixin, View):
         prefixes = Prefix.objects.restrict(request.user, 'view').filter(pk__in=ids)
         return_url = self.get_return_url(request)
         if not form.is_valid() or not prefixes.exists():
-            messages.error(request, _('Choose at least one prefix.'))
+            messages.error(request, _('Select at least one prefix.'))
             return redirect(return_url)
         zone = form.cleaned_data['zone']
         current = {
@@ -941,9 +945,9 @@ class SetZoneView(ConditionalLoginRequiredMixin, GetReturnURLMixin, View):
                     zone.prefixes.add(*adding)
         count = prefixes.count()
         if zone:
-            messages.success(request, _('{count} prefixes are now in {zone}.').format(count=count, zone=zone))
+            messages.success(request, _('Prefixes added to {zone}: {count}.').format(count=count, zone=zone))
         else:
-            messages.success(request, _('{count} prefixes are in no zone now.').format(count=count))
+            messages.success(request, _('Prefixes removed from their zone: {count}.').format(count=count))
         return redirect(return_url)
 
 

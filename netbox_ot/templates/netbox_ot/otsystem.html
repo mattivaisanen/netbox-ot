@@ -30,7 +30,7 @@
     <div class="card">
       <h2 class="card-header">{% trans "OT System" %}</h2>
       <table class="table table-hover attr-table">
-        <tr><th scope="row">{% trans "Kind" %}</th><td>{{ object.kind|linkify|placeholder }}</td></tr>
+        <tr><th scope="row">{% trans "Type" %}</th><td>{{ object.kind|linkify|placeholder }}</td></tr>
         <tr><th scope="row">{% trans "Location" %}</th><td>{{ object.site|linkify }}{% if object.location %} / {{ object.location|linkify }}{% endif %}</td></tr>
         <tr><th scope="row">{% trans "Status" %}</th><td>{% badge object.get_status_display bg_color=object.get_status_color %}</td></tr>
         <tr><th scope="row">{% trans "Criticality" %}</th><td>{% badge object.get_criticality_display bg_color=object.get_criticality_color %}</td></tr>
@@ -73,7 +73,7 @@
           <td><a href="{% url 'plugins:netbox_ot:otsystem_members' pk=object.pk %}">{{ member_count }}</a></td>
         </tr>
         <tr>
-          <th scope="row">{% trans "Needs" %}</th>
+          <th scope="row">{% trans "Connects to" %}</th>
           <td>{% for item in dependencies %}{{ item|linkify }}{% if not forloop.last %}, {% endif %}{% empty %}{{ ''|placeholder }}{% endfor %}</td>
         </tr>
         <tr>

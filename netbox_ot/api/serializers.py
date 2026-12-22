@@ -86,7 +86,7 @@ class OTSystemSerializer(NetBoxModelSerializer):
             if self.instance is not None:
                 through = through.exclude(system=self.instance)
             if through.exists():
-                raise serializers.ValidationError({field: 'Already in another system.'})
+                raise serializers.ValidationError({field: 'This object already belongs to another system.'})
         return data
 
 
@@ -113,7 +113,7 @@ class ZoneSerializer(NetBoxModelSerializer):
         if self.instance is not None:
             taken = taken.exclude(zone=self.instance)
         if taken.exists():
-            raise serializers.ValidationError({'prefixes': 'Already in another zone.'})
+            raise serializers.ValidationError({'prefixes': 'This prefix already belongs to another zone.'})
         return data
 
 
@@ -169,7 +169,8 @@ class DataFlowSerializer(NetBoxModelSerializer):
     def validate_path(self, value):
         missing = set(value) - set(Conduit.objects.filter(pk__in=value).values_list('pk', flat=True))
         if missing:
-            raise serializers.ValidationError(f'No such conduit: {", ".join(map(str, sorted(missing)))}')
+            raise serializers.ValidationError("These conduits do not exist: "
+                                              f"{', '.join(map(str, sorted(missing)))}")
         return value
 
     def _confirm(self, validated_data):

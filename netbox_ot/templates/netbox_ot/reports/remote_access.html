@@ -2,8 +2,7 @@
 {% load helpers i18n %}
 
 {% block subtitle %}<div class="text-secondary">{% blocktrans trimmed %}
-    Every way someone outside the plant can reach a system: the data flows whose purpose is remote access, how each
-    is switched on, and who uses it.
+    All ways to connect to a system from outside the plant. The list contains the data flows with the purpose remote access, how each one is enabled, and who uses it.
   {% endblocktrans %}</div>{% endblock %}
 
 {% block content %}
@@ -26,7 +25,7 @@
             <td>{% for assignment in row.contacts %}{{ assignment.contact|linkify }} <span class="small text-secondary">{{ assignment.role }}</span>{% if not forloop.last %}<br>{% endif %}{% empty %}{{ ''|placeholder }}{% endfor %}</td>
           </tr>
         {% empty %}
-          <tr><td colspan="5" class="text-muted">{% trans "No data flows with the remote access purpose." %}</td></tr>
+          <tr><td colspan="5" class="text-muted">{% trans "There are no data flows with the purpose remote access." %}</td></tr>
         {% endfor %}
       </tbody>
     </table>

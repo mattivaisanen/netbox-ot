@@ -18,14 +18,14 @@
   </div>
   {% if too_many %}
     <div class="alert alert-warning">
-      {% trans "Only the first 1000 prefixes are shown. Filter the prefix list first, such as by site or VLAN group." %}
+      {% trans "Only the first 1000 prefixes are shown. To see fewer prefixes, filter the prefix list first, for example by site or VLAN group." %}
     </div>
   {% endif %}
   <div class="card">
     <h2 class="card-header">{% trans "Prefixes" %} <span class="badge text-bg-secondary ms-1">{{ rows|length }}</span></h2>
     <div class="table-responsive">
       <table class="table table-hover">
-        <thead><tr><th></th><th>{% trans "Prefix" %}</th><th>{% trans "VRF" %}</th><th>{% trans "Zone now" %}</th></tr></thead>
+        <thead><tr><th></th><th>{% trans "Prefix" %}</th><th>{% trans "VRF" %}</th><th>{% trans "Current zone" %}</th></tr></thead>
         <tbody>
           {% for prefix, zone in rows %}
             <tr>
@@ -35,7 +35,7 @@
               <td>{{ zone|linkify|placeholder }}</td>
             </tr>
           {% empty %}
-            <tr><td colspan="4" class="text-muted">{% trans "No prefixes match." %}</td></tr>
+            <tr><td colspan="4" class="text-muted">{% trans "No prefixes match the filter." %}</td></tr>
           {% endfor %}
         </tbody>
       </table>

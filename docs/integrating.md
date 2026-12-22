@@ -24,7 +24,7 @@ integration off with a warning on a version you don't know.
 | Name | What it gives |
 |---|---|
 | `API_VERSION` | `1`. Raised only on a breaking change. |
-| `dependency_links(since=None)` | Active data flows marked "needed for production", as `(source, target, flow)` tuples: the source needs the target. With `since` (a datetime), only flows changed since then. |
+| `dependency_links(since=None)` | Active data flows marked "required for production", as `(source, target, flow)` tuples: the source needs the target. With `since` (a datetime), only flows changed since then. |
 | `system_of(obj)` | The OT system a device or virtual machine belongs to, or `None`. |
 | `members(system)` | The devices and virtual machines of a system. |
 | `links_changed` | A Django signal sent when data flows or memberships change, so you can refresh what you built from them. |

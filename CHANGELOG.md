@@ -14,8 +14,8 @@ New:
   the plant is given by name only and belongs to the zones at the Outside
   level.
 - Zone levels run from Outside through Level 5 to Level 0, with the DMZ.
-  An empty zone list offers **Create Starter Zones**.
-- **What Is Documented** on each system: a checklist that fills itself
+  An empty zone list offers **Create Default Zones**.
+- **Documentation Status** on each system: a checklist that fills itself
   (devices, owner, zones, flows, confirmed paths, remote access, notes),
   with a link to close each gap.
 - Each data flow has a path: the conduits it passes, in order. The plugin
@@ -35,7 +35,7 @@ New:
   or zone with a ZIP of CSV files.
 - The OT menu is split into Systems (documented per machine), Plant network
   (set up once), Review and Lists. A data flow reads as "X talks to Y over
-  Z, for W"; **Data goes** replaces **Data moves**.
+  Z, for W"; **Data direction** replaces **Data moves**.
 - Protocols have default ports, filled in on data flows that give none.
 - A conduit's name can be left empty; it becomes "Zone A ↔ Zone B".
 - OT system and zone shown on device, virtual machine, prefix and VRF
@@ -65,7 +65,7 @@ Changed:
   flows and contacts the user has no permission to view. Users with limited
   permissions may see less than before; see
   [Permissions](docs/installation.md#permissions).
-- **Create Internal Network**, **Create Starter Zones** and **Confirm
+- **Create Internal Network**, **Create Default Zones** and **Confirm
   Path** follow the constraints set on a permission.
 - Text in CSV files that would start a formula in a spreadsheet gets a
   leading `'`.
@@ -75,6 +75,11 @@ Changed:
 - Python 3.12 or later is required, as in NetBox 4.7.
 - `migrate` and other `manage.py` commands warn about wrong values in the
   plugin's settings.
+- All texts are reviewed and use clear, standard English. *System Kinds* is
+  now *System Types*, *Outside* is *External*, *Gaps* is *Findings*, and the
+  statuses *Being retired* and *Retired* are *Being decommissioned* and
+  *Decommissioned*. Stored values, settings and API fields keep their names;
+  column headings in exports and label texts in the API follow the new texts.
 
 Fixed:
 

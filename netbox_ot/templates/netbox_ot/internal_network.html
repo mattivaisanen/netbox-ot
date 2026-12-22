@@ -9,8 +9,7 @@
   <div class="col col-md-8 col-lg-6">
     <p class="text-secondary">
       {% blocktrans trimmed %}
-        Makes a VRF for the machine's own LAN and its prefix, puts the prefix in a zone, and sets the VRF as this
-        system's internal network. Each machine gets its own VRF, so machines that reuse the same addresses stay apart.
+        Creates a VRF for the local network inside the machine and adds its prefix. The prefix is added to a zone, and the VRF is set as the internal network of this system. Each machine has its own VRF, so several machines can use the same addresses.
       {% endblocktrans %}
     </p>
     <form method="post" class="form">

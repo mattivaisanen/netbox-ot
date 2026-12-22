@@ -61,7 +61,7 @@ def checklist(system, members, zones, routes, remote_accesses, access):
              f'{edit}?{urlencode(back)}', _('Add')),
         Item(_('System owner'), has_owner, url=add_owner, action=_('Add contact')),
         Item(_('Zones'), bool(zones), ', '.join(str(zone) for zone in access.visible(zones)),
-             reverse('plugins:netbox_ot:otsystem_members', kwargs={'pk': system.pk}), _('Check addresses')),
+             reverse('plugins:netbox_ot:otsystem_members', kwargs={'pk': system.pk}), _('Check IP addresses')),
     ]
     if access.user.has_perm('netbox_ot.view_dataflow'):
         items += [
@@ -73,6 +73,8 @@ def checklist(system, members, zones, routes, remote_accesses, access):
                  add_access, _('Add'), required=False),
         ]
     return items + [
-        Item(_('Operating notes'), bool(system.operating_notes), url=f'{edit}?{urlencode(back)}', action=_('Write')),
-        Item(_('Recovery notes'), bool(system.recovery_notes), url=f'{edit}?{urlencode(back)}', action=_('Write')),
+        Item(
+            _('Operating notes'), bool(system.operating_notes), url=f'{edit}?{urlencode(back)}', action=_('Add notes'),
+        ),
+        Item(_('Recovery notes'), bool(system.recovery_notes), url=f'{edit}?{urlencode(back)}', action=_('Add notes')),
     ]
