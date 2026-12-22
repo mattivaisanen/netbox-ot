@@ -2,7 +2,7 @@
 
 Everything is under **OT** in the navigation bar, in two kinds of work:
 
-- **Plant network**, set up once, usually by the network team, and changed
+- **Plant Network**, set up once, usually by the network team, and changed
   when firewalls change: zones and their levels, which prefixes are in which
   zone, and conduits (one per firewall crossing).
 - **Systems**, documented one machine at a time by OT engineers: the OT
@@ -15,7 +15,7 @@ tells you which zone each device is in and which conduits a flow passes.
 | Menu group | Items |
 |---|---|
 | Systems | OT Systems, Data Flows, Remote Access |
-| Plant network | Zones, Conduits, Topology |
+| Plant Network | Zones, Conduits, Topology |
 | Review | Findings, Audit Report |
 | Lists | System Kinds, Protocols |
 
@@ -44,7 +44,7 @@ Then, as you know more:
 - **Recovery notes**: where backups, install media and licences are.
 
 The system page shows the record, its notes, contacts and a summary, and a
-**What is documented** card: a checklist that fills itself from what is
+**What Is Documented** card: a checklist that fills itself from what is
 recorded (devices, system owner, zones, data flows, confirmed paths, remote
 access, operating and recovery notes). Each open line links to the form
 that closes it. A system with no devices, data flows or notes is shown as
@@ -61,7 +61,7 @@ the finding **Known by name only**. Its tabs:
 ## Machine networks and reused addresses
 
 Many machines ship with the same internal LAN. Give each one its own VRF:
-**Create internal network** on the system page makes the VRF and its prefix
+**Create Internal Network** on the system page makes the VRF and its prefix
 in one step, puts the prefix in the zone you pick and sets it as the
 system's internal network. Searching an address in NetBox then shows every
 machine that uses it.
@@ -84,7 +84,7 @@ zone of its own fall into the zone of the containing prefix in the same VRF.
 A zone's **Level** is its Purdue level: Outside (the internet, a vendor's
 network), Level 5, Level 4, DMZ, Level 3 down to Level 0. The zone map draws
 zones in that order. While there are no zones, the zone list offers
-**Create starter zones**: Internet (Outside), Enterprise (Level 4),
+**Create Starter Zones**: Internet (Outside), Enterprise (Level 4),
 Industrial DMZ, Site operations (Level 3) and Area control (Level 2). Each is
 an ordinary zone to rename or delete.
 
@@ -128,15 +128,15 @@ When the two ends are in different zones, the flow's page shows its
 
 - **Suggested**: the plugin found the shortest way through the conduits
   that exist. Nobody has vouched for it yet, so it is a finding (**Path not
-  confirmed**) until someone clicks **Confirm path**.
+  confirmed**) until someone clicks **Confirm Path**.
 - **Confirmed**: someone looked and agreed. The page says when and who.
 - **No route**: no conduits lead from the source's zone to the target's.
-  **Add conduit** opens the conduit form with the zones filled in.
+  **Add Conduit** opens the conduit form with the zones filled in.
 - **No longer fits**: a conduit on the confirmed path was deleted or moved
   to other zones, or an end moved to another zone. Confirm the new
   suggestion or edit the path.
 
-**Edit path** lets you pick the conduits by hand, in any order; the plugin
+**Edit Path** lets you pick the conduits by hand, in any order; the plugin
 puts them in order from the source. A conduit's page lists every flow that
 passes it, which is what a firewall owner reviews.
 
@@ -155,10 +155,10 @@ from an end outside the plant to the support router, gateway or system it
 reaches. Its **Remote access** fields say how: the method, how it is
 switched on (always on, on request, key switch, disabled) and the procedure.
 Its users are contacts on the flow (Vendor support, Remote user). **Add
-remote access** on a system's Remote access tab starts one with the system
+Remote Access** on a system's Remote access tab starts one with the system
 as target. Its path is checked like any other flow's.
 
-Remote access has its own short form (**Add remote access**): who connects
+Remote access has its own short form (**Add Remote Access**): who connects
 (a device, or an outside end by name), to what, via which jump host or
 vendor router, the method, how it is switched on and the procedure. Add
 the people who use it as contacts on the flow afterwards. The ordinary data
@@ -199,16 +199,16 @@ location and zone.
 Most documenting starts from the page you are already on:
 
 - **Device or virtual machine**: an OT card with its system, zones and the
-  conduits it enforces. **Add to OT system** when it belongs to none. A
+  conduits it enforces. **Add to OT System** when it belongs to none. A
   device with addresses in two or more zones (a firewall) gets **Add
   conduit**, with itself as the enforcing device. The **Data flows** tab
-  lists the flows that start, end or pass via it, with **Add data flow**
-  (this device as source) and **Add remote access** (this device as
+  lists the flows that start, end or pass via it, with **Add Data Flow**
+  (this device as source) and **Add Remote Access** (this device as
   target).
-- **Prefix**: its zone and **Set zone**. The prefix list has a **Set zone**
+- **Prefix**: its zone and **Set Zone**. The prefix list has a **Set Zone**
   button for every prefix it shows: filter the list (by site, VLAN group,
-  tag), click **Set zone**, pick the zone. Untick a prefix to leave it out.
+  tag), click **Set Zone**, pick the zone. Untick a prefix to leave it out.
 - **VRF**: the system it is the internal network of.
-- **Location**: **Add OT system** with the site and location filled in, and
+- **Location**: **Add OT System** with the site and location filled in, and
   an **OT systems** tab with the systems in it and below it, and their
   zones.

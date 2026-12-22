@@ -40,9 +40,9 @@
 | See zones, conduits and the topology | `view_zone`, `view_conduit`, `view_dataflow` |
 | See remote access | `view_dataflow` |
 | Record or change any of them | `add_`, `change_`, `delete_` on that model |
-| Create internal network | `change_otsystem`, `ipam.add_vrf`, `ipam.add_prefix` (and `change_zone` to put it in a zone) |
+| Create Internal Network | `change_otsystem`, `ipam.add_vrf`, `ipam.add_prefix` (and `change_zone` to put it in a zone) |
 | Set zone on prefixes | `change_zone` |
-| Confirm path | `change_dataflow` |
+| Confirm Path | `change_dataflow` |
 | The audit report | view on all five models |
 
 Pages, lists and reports show only the objects the user may view. This
@@ -79,5 +79,5 @@ order instead:
 3. Take `netbox_ot` out of `PLUGINS` and restart NetBox.
 4. `pip uninstall netbox-ot`.
 
-Devices, IP addresses, VRFs and prefixes made with **Create internal
-network**, contacts and the contact roles stay.
+Devices, IP addresses, VRFs and prefixes made with **Create Internal
+Network**, contacts and the contact roles stay.

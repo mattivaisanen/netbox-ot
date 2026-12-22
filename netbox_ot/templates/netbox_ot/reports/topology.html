@@ -3,33 +3,35 @@
 
 {% block report_controls %}{% endblock %}
 
+{% block subtitle %}<div class="text-secondary">{% trans "Every system's topology in one place. Each one is also the Topology tab on its own system page." %}</div>{% endblock %}
+
 {% block content %}
-<p class="text-secondary">{% trans "Every system's topology in one place. Each one is also the Topology tab on its own system page." %}</p>
 <div class="card mb-3">
-  <h2 class="card-header">{% trans "Zone map" %}</h2>
+  <h2 class="card-header">{% trans "Zone Map" %}</h2>
   <div class="card-body">{% include 'netbox_ot/inc/zone_map.html' %}</div>
 </div>
-<div class="card">
-  <h2 class="card-header">{% trans "OT systems" %}</h2>
-  <div class="card-body border-bottom d-print-none">
-    <form method="get" class="d-flex flex-wrap gap-2 align-items-end">
-      <div>
-        <label class="form-label" for="ot-location">{% trans "Location" %}</label>
+<form method="get" class="card mb-3 d-print-none">
+  <div class="card-body">
+    <div class="row g-2 align-items-end">
+      <div class="col-12 col-md-3"><label class="form-label" for="ot-location">{% trans "Location" %}</label>
         <select id="ot-location" name="location_id" class="form-select">
           <option value="">{% trans "All" %}</option>
           {% for item in locations %}<option value="{{ item.pk }}"{% if item == location %} selected{% endif %}>{{ item }}</option>{% endfor %}
-        </select>
-      </div>
-      <div>
-        <label class="form-label" for="ot-zone">{% trans "Zone" %}</label>
+        </select></div>
+      <div class="col-12 col-md-3"><label class="form-label" for="ot-zone">{% trans "Zone" %}</label>
         <select id="ot-zone" name="zone_id" class="form-select">
           <option value="">{% trans "All" %}</option>
           {% for item in zones %}<option value="{{ item.pk }}"{% if item == zone %} selected{% endif %}>{{ item }}</option>{% endfor %}
-        </select>
+        </select></div>
+      <div class="col-auto btn-list">
+        <button type="submit" class="btn btn-primary">{% trans "Filter" %}</button>
+        <a href="?" class="btn btn-outline-secondary">{% trans "Clear" %}</a>
       </div>
-      <button type="submit" class="btn btn-primary">{% trans "Filter" %}</button>
-    </form>
+    </div>
   </div>
+</form>
+<div class="card">
+  <h2 class="card-header">{% trans "OT Systems" %}</h2>
   <ul class="list-group list-group-flush">
     {% for system in systems %}
       <li class="list-group-item">

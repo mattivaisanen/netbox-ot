@@ -11,7 +11,7 @@
         {% if perms.netbox_ot.change_otsystem %}
           <div class="card-actions">
             <a href="{% url 'plugins:netbox_ot:otsystem_edit' pk=object.pk %}?return_url={{ request.path }}" class="btn btn-ghost-primary btn-sm">
-              <i class="mdi mdi-pencil" aria-hidden="true"></i> {% trans "Edit members" %}
+              <i class="mdi mdi-pencil" aria-hidden="true"></i> {% trans "Edit Members" %}
             </a>
           </div>
         {% endif %}
@@ -74,7 +74,7 @@
   </div>
   <div class="col col-12 col-xl-6">
     <div class="card">
-      <h2 class="card-header">{% trans "Internal network" %}</h2>
+      <h2 class="card-header">{% trans "Internal Network" %}</h2>
       <table class="table table-hover attr-table">
         <tr><th scope="row">{% trans "VRF" %}</th><td>{{ object.internal_network|linkify|placeholder }}</td></tr>
         <tr>

@@ -74,7 +74,7 @@ class PageTests(TestCase):
         self.assertTrue(self.plant.cell.prefixes.filter(vrf=system.internal_network).exists())
 
     def test_confirm_suggested_path(self):
-        self.assertContains(self.assertPage(self.flow.get_absolute_url()), 'Confirm path')
+        self.assertContains(self.assertPage(self.flow.get_absolute_url()), 'Confirm Path')
         self.client.post(reverse('plugins:netbox_ot:dataflow_confirm_path', kwargs={'pk': self.flow.pk}))
         self.flow.refresh_from_db()
         self.assertEqual(self.flow.path, [self.conduit.pk])
@@ -84,14 +84,14 @@ class PageTests(TestCase):
     def test_entry_points_on_netbox_pages(self):
         # Data flows tab on a device, with remote access in its own form.
         tab = reverse('dcim:device_ot_flows', kwargs={'pk': self.plant.gateway.pk})
-        self.assertContains(self.assertPage(tab), 'Add remote access')
+        self.assertContains(self.assertPage(tab), 'Add Remote Access')
         self.assertPage(reverse('plugins:netbox_ot:dataflow_add_remote_access'))
         edit = self.client.get(reverse('plugins:netbox_ot:dataflow_edit', kwargs={'pk': self.access.pk}))
         own_form = reverse('plugins:netbox_ot:dataflow_edit_remote_access', kwargs={'pk': self.access.pk})
         self.assertRedirects(edit, own_form)
 
         # Add to OT system from the server's own page.
-        self.assertContains(self.assertPage(self.plant.server.get_absolute_url()), 'Add to OT system')
+        self.assertContains(self.assertPage(self.plant.server.get_absolute_url()), 'Add to OT System')
         url = reverse('plugins:netbox_ot:device_add_to_system', kwargs={'pk': self.plant.server.pk})
         self.client.post(url, {'system': self.plant.machine.pk})
         self.assertIn(self.plant.server, self.plant.machine.devices.all())
@@ -101,16 +101,16 @@ class PageTests(TestCase):
         self.assertEqual(
             [obj for obj, _detail in findings.BY_KEY[findings.KNOWLEDGE_NAME_ONLY].find()], [system],
         )
-        self.assertContains(self.assertPage(system.get_absolute_url()), 'What is documented')
+        self.assertContains(self.assertPage(system.get_absolute_url()), 'What Is Documented')
         system.operating_notes = 'Start from the main panel.'
         system.save()
         self.assertEqual(findings.BY_KEY[findings.KNOWLEDGE_NAME_ONLY].find(), [])
 
     def test_starter_zones_only_while_empty(self):
-        self.assertNotContains(self.assertPage(reverse('plugins:netbox_ot:zone_list')), 'Create starter zones')
+        self.assertNotContains(self.assertPage(reverse('plugins:netbox_ot:zone_list')), 'Create Starter Zones')
         Conduit.objects.all().delete()
         Zone.objects.all().delete()
-        self.assertContains(self.assertPage(reverse('plugins:netbox_ot:zone_list')), 'Create starter zones')
+        self.assertContains(self.assertPage(reverse('plugins:netbox_ot:zone_list')), 'Create Starter Zones')
         self.client.post(reverse('plugins:netbox_ot:zone_starter'))
         self.assertEqual(Zone.objects.get(level='outside').name, 'Internet')
         self.assertEqual(Zone.objects.count(), 5)
@@ -166,3 +166,11 @@ class PageTests(TestCase):
         for _ in range(5):
             add_flow()
         self.assertEqual([count(url) for url in urls], before)
+
+    def test_filter_bars_keep_the_choice_and_can_be_cleared(self):
+        for name, field, chosen in (
+            ('report_findings', 'system', self.plant.machine), ('topology', 'zone_id', self.plant.cell),
+        ):
+            response = self.assertPage(f"{reverse(f'plugins:netbox_ot:{name}')}?{field}={chosen.pk}")
+            self.assertContains(response, f'<option value="{chosen.pk}" selected>{chosen}</option>', html=True)
+            self.assertContains(response, '<a href="?" class="btn btn-outline-secondary">Clear</a>', html=True)

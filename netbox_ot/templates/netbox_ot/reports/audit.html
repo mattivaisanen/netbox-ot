@@ -4,10 +4,10 @@
 {% block report_controls %}
   {% if scope %}
     <button type="button" class="btn btn-outline-secondary" onclick="window.print()">
-      <i class="mdi mdi-printer" aria-hidden="true"></i> {% trans "Print or save as PDF" %}
+      <i class="mdi mdi-printer" aria-hidden="true"></i> {% trans "Print or Save as PDF" %}
     </button>
     <a href="?{% if site %}site_id={{ site.pk }}{% else %}zone_id={{ zone.pk }}{% endif %}&format=zip" class="btn btn-outline-secondary">
-      <i class="mdi mdi-folder-zip-outline" aria-hidden="true"></i> {% trans "CSV files (ZIP)" %}
+      <i class="mdi mdi-folder-zip-outline" aria-hidden="true"></i> {% trans "CSV Files (ZIP)" %}
     </a>
   {% endif %}
 {% endblock %}
@@ -31,7 +31,7 @@
           {% for item in zones %}<option value="{{ item.pk }}"{% if item == zone and not site %} selected{% endif %}>{{ item }}</option>{% endfor %}
         </select>
       </div>
-      <button type="submit" class="btn btn-primary">{% trans "Make report" %}</button>
+      <button type="submit" class="btn btn-primary">{% trans "Make Report" %}</button>
     </form>
   </div>
 </div>
@@ -48,12 +48,12 @@
   </div>
 
   <div class="card">
-    <h2 class="card-header">{% trans "Zones and conduits" %}</h2>
+    <h2 class="card-header">{% trans "Zones and Conduits" %}</h2>
     <div class="card-body">{% include 'netbox_ot/inc/zone_map.html' %}</div>
   </div>
 
   <div class="card">
-    <h2 class="card-header">{% trans "OT systems" %}</h2>
+    <h2 class="card-header">{% trans "OT Systems" %}</h2>
     <div class="table-responsive">
       <table class="table table-hover">
         <thead><tr><th>{% trans "System" %}</th><th>{% trans "Kind" %}</th><th>{% trans "Location" %}</th><th>{% trans "Criticality" %}</th><th>{% trans "Vendor support" %}</th><th>{% trans "Owner" %}</th></tr></thead>
@@ -76,7 +76,7 @@
   </div>
 
   <div class="card">
-    <h2 class="card-header">{% trans "Data flows crossing zones" %}</h2>
+    <h2 class="card-header">{% trans "Data Flows Crossing Zones" %}</h2>
     <div class="table-responsive">
       <table class="table table-hover">
         <thead><tr><th>{% trans "Data flow" %}</th><th>{% trans "From" %}</th><th>{% trans "To" %}</th><th>{% trans "Path" %}</th><th>{% trans "Finding" %}</th></tr></thead>
@@ -100,7 +100,7 @@
   </div>
 
   <div class="card">
-    <h2 class="card-header">{% trans "Remote access" %}</h2>
+    <h2 class="card-header">{% trans "Remote Access" %}</h2>
     <div class="table-responsive">
       <table class="table table-hover">
         <thead><tr><th>{% trans "Data flow" %}</th><th>{% trans "Method" %}</th><th>{% trans "Enabled" %}</th><th>{% trans "Users" %}</th></tr></thead>

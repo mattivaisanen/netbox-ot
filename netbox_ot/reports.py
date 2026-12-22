@@ -138,7 +138,7 @@ def remote_access_rows(flows, access):
 
 class RemoteAccessReportView(ReportView):
     template_name = 'netbox_ot/reports/remote_access.html'
-    title = _('Remote access')
+    title = _('Remote Access')
     permissions = ('netbox_ot.view_dataflow',)
 
     def get_context(self, request):
@@ -253,7 +253,7 @@ class AuditView(ReportView):
     sections as CSV files.
     """
     template_name = 'netbox_ot/reports/audit.html'
-    title = _('Audit report')
+    title = _('Audit Report')
     permissions = (
         'netbox_ot.view_otsystem', 'netbox_ot.view_zone', 'netbox_ot.view_conduit', 'netbox_ot.view_dataflow',
     )

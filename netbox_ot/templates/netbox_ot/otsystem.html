@@ -14,12 +14,12 @@
 {% block extra_controls %}
   {% if perms.netbox_ot.add_dataflow %}
     <a href="{% url 'plugins:netbox_ot:dataflow_add' %}?source_content_type={{ object|content_type_id }}&source_object_id={{ object.pk }}&return_url={{ object.get_absolute_url }}" class="btn btn-primary">
-      <i class="mdi mdi-plus-thick" aria-hidden="true"></i> {% trans "Add data flow" %}
+      <i class="mdi mdi-plus-thick" aria-hidden="true"></i> {% trans "Add Data Flow" %}
     </a>
   {% endif %}
   {% if not object.internal_network and perms.netbox_ot.change_otsystem and perms.ipam.add_vrf and perms.ipam.add_prefix %}
     <a href="{% url 'plugins:netbox_ot:otsystem_internal_network' pk=object.pk %}" class="btn btn-outline-primary">
-      <i class="mdi mdi-lan" aria-hidden="true"></i> {% trans "Create internal network" %}
+      <i class="mdi mdi-lan" aria-hidden="true"></i> {% trans "Create Internal Network" %}
     </a>
   {% endif %}
 {% endblock %}
@@ -47,13 +47,13 @@
       </table>
     </div>
     <div class="card">
-      <h2 class="card-header">{% trans "Operating notes" %}</h2>
+      <h2 class="card-header">{% trans "Operating Notes" %}</h2>
       <div class="card-body">
         {% if object.operating_notes %}{{ object.operating_notes|markdown }}{% else %}<span class="text-muted">{% trans "None" %}</span>{% endif %}
       </div>
     </div>
     <div class="card">
-      <h2 class="card-header">{% trans "Recovery notes" %}</h2>
+      <h2 class="card-header">{% trans "Recovery Notes" %}</h2>
       <div class="card-body">
         {% if object.recovery_notes %}{{ object.recovery_notes|markdown }}{% else %}<span class="text-muted">{% trans "None" %}</span>{% endif %}
       </div>

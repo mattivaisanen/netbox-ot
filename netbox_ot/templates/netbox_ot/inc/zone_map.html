@@ -6,7 +6,7 @@ in each zone. Context: zone_map (topology.zone_map()).
 <div class="row g-3">
   <div class="col-12 col-xl-9">
     {% for band in zone_map.bands %}
-      <div class="border rounded p-3 bg-body-tertiary d-flex flex-wrap gap-3 align-items-center" style="border-style: dashed !important">
+      <div class="border rounded p-3 bg-surface-secondary d-flex flex-wrap gap-3 align-items-center" style="border-style: dashed !important">
         <div style="min-width: 10rem">
           <div class="small text-secondary">{{ band.zone.get_level_display|default:"" }}</div>
           <div class="fw-bold">{{ band.zone|linkify }}</div>
