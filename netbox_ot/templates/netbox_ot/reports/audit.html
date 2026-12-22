@@ -31,7 +31,7 @@
           {% for item in zones %}<option value="{{ item.pk }}"{% if item == zone and not site %} selected{% endif %}>{{ item }}</option>{% endfor %}
         </select>
       </div>
-      <button type="submit" class="btn btn-primary">{% trans "Make Report" %}</button>
+      <button type="submit" class="btn btn-primary">{% trans "Create Report" %}</button>
     </form>
   </div>
 </div>
@@ -41,10 +41,10 @@
     <h2 class="card-header">{% trans "Scope" %}</h2>
     <table class="table attr-table">
       <tr><th scope="row">{% if site %}{% trans "Site" %}{% else %}{% trans "Zone" %}{% endif %}</th><td>{{ scope }}</td></tr>
-      <tr><th scope="row">{% trans "Made" %}</th><td>{{ made_at|isodatetime:"minutes" }}</td></tr>
-      <tr><th scope="row">{% trans "Made by" %}</th><td>{{ made_by }}</td></tr>
+      <tr><th scope="row">{% trans "Created" %}</th><td>{{ made_at|isodatetime:"minutes" }}</td></tr>
+      <tr><th scope="row">{% trans "Created by" %}</th><td>{{ made_by }}</td></tr>
     </table>
-    <div class="card-footer small text-secondary">{% trans "The state on the date above. Keep the printed or saved copy as the record of this audit." %}</div>
+    <div class="card-footer small text-secondary">{% trans "This report shows the status on the date above. Keep the printed or saved copy as the record of this audit." %}</div>
   </div>
 
   <div class="card">
@@ -56,7 +56,7 @@
     <h2 class="card-header">{% trans "OT Systems" %}</h2>
     <div class="table-responsive">
       <table class="table table-hover">
-        <thead><tr><th>{% trans "System" %}</th><th>{% trans "Kind" %}</th><th>{% trans "Location" %}</th><th>{% trans "Criticality" %}</th><th>{% trans "Vendor support" %}</th><th>{% trans "Owner" %}</th></tr></thead>
+        <thead><tr><th>{% trans "System" %}</th><th>{% trans "Type" %}</th><th>{% trans "Location" %}</th><th>{% trans "Criticality" %}</th><th>{% trans "Vendor support" %}</th><th>{% trans "Owner" %}</th></tr></thead>
         <tbody>
           {% for row in systems %}
             <tr>
@@ -76,7 +76,7 @@
   </div>
 
   <div class="card">
-    <h2 class="card-header">{% trans "Data Flows Crossing Zones" %}</h2>
+    <h2 class="card-header">{% trans "Data Flows Between Zones" %}</h2>
     <div class="table-responsive">
       <table class="table table-hover">
         <thead><tr><th>{% trans "Data flow" %}</th><th>{% trans "From" %}</th><th>{% trans "To" %}</th><th>{% trans "Path" %}</th><th>{% trans "Finding" %}</th></tr></thead>
@@ -121,7 +121,7 @@
   </div>
 
   <div class="card">
-    <h2 class="card-header">{% trans "Gaps" %}</h2>
+    <h2 class="card-header">{% trans "Findings" %}</h2>
     <ul class="list-group list-group-flush">
       {% for row in gaps %}
         <li class="list-group-item">{{ row.object|linkify }}: {{ row.label }}{% if row.detail %} <span class="text-secondary small">{{ row.detail }}</span>{% endif %}</li>
@@ -131,6 +131,6 @@
     </ul>
   </div>
 {% else %}
-  <p class="text-secondary">{% trans "Pick a site or a zone. The report shows the state today, stamped with the date and your name." %}</p>
+  <p class="text-secondary">{% trans "Select a site or a zone. The report shows the current status, with the date and your name." %}</p>
 {% endif %}
 {% endblock %}

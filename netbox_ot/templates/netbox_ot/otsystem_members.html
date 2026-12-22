@@ -57,13 +57,13 @@
     <div class="card">
       <h2 class="card-header">{% trans "NAT" %}</h2>
       <table class="table table-hover">
-        <thead><tr><th>{% trans "Outside" %}</th><th>{% trans "Inside" %}</th></tr></thead>
+        <thead><tr><th>{% trans "External" %}</th><th>{% trans "Internal" %}</th></tr></thead>
         <tbody>
           {% for ip in nat %}
             <tr><td>{{ ip|linkify }}</td><td>{{ ip.nat_inside|linkify }}{% if ip.nat_inside.vrf %} <span class="text-secondary small">{{ ip.nat_inside.vrf }}</span>{% endif %}</td></tr>
           {% endfor %}
           {% if object.gateway %}
-            <tr><td>{{ object.gateway|linkify }}</td><td class="text-secondary">{% trans "Everything else, hidden behind the gateway" %}</td></tr>
+            <tr><td>{{ object.gateway|linkify }}</td><td class="text-secondary">{% trans "All other devices, which are behind the gateway" %}</td></tr>
           {% endif %}
           {% if not nat and not object.gateway %}
             <tr><td colspan="2" class="text-muted">{% trans "None" %}</td></tr>

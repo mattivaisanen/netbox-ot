@@ -17,13 +17,13 @@
         <th scope="row">{% trans "Zone" %}</th>
         <td>
           {% for zone in zones %}{{ zone|linkify }}{% if not forloop.last %}, {% endif %}{% empty %}{{ ''|placeholder }}{% endfor %}
-          {% if zone_inherited %}<span class="text-secondary small">({% trans "from a containing prefix" %})</span>{% endif %}
+          {% if zone_inherited %}<span class="text-secondary small">({% trans "from a larger prefix" %})</span>{% endif %}
         </td>
       </tr>
     {% endif %}
     {% if conduits %}
       <tr>
-        <th scope="row">{% trans "Conduits enforced here" %}</th>
+        <th scope="row">{% trans "Conduits enforced by this device" %}</th>
         <td>{% for conduit in conduits %}{{ conduit|linkify }}{% if not forloop.last %}<br>{% endif %}{% endfor %}</td>
       </tr>
     {% endif %}

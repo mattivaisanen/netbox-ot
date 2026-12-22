@@ -60,7 +60,7 @@ class ProtocolTable(OrganizationalModelTable):
 
 class OTSystemTable(TenancyColumnsMixin, PrimaryModelTable):
     name = tables.Column(linkify=True, verbose_name=_('Name'))
-    kind = tables.Column(linkify=True, verbose_name=_('Kind'))
+    kind = tables.Column(linkify=True, verbose_name=_('Type'))
     site = tables.Column(linkify=True, verbose_name=_('Site'))
     location = tables.Column(linkify=True, verbose_name=_('Location'))
     status = columns.ChoiceFieldColumn(verbose_name=_('Status'))
@@ -108,7 +108,7 @@ class ConduitTable(PrimaryModelTable):
     zone_b = tables.Column(linkify=True, verbose_name=_('Zone B'))
     enforced_by = columns.ManyToManyColumn(linkify_item=True, verbose_name=_('Enforced by'))
     flow_count = columns.LinkedCountColumn(
-        viewname='plugins:netbox_ot:dataflow_list', url_params={'conduit_id': 'pk'}, verbose_name=_('Flows passing'),
+        viewname='plugins:netbox_ot:dataflow_list', url_params={'conduit_id': 'pk'}, verbose_name=_('Data flows'),
         accessor='flow_count',
     )
     findings = tables.TemplateColumn(
@@ -136,9 +136,9 @@ class DataFlowTable(PrimaryModelTable):
     target_address = tables.Column(linkify=True, verbose_name=_('Target address'))
     protocol = tables.Column(linkify=True, verbose_name=_('Protocol'))
     ports = tables.Column(accessor='ports_display', orderable=False, verbose_name=_('Ports'))
-    direction = columns.ChoiceFieldColumn(verbose_name=_('Data goes'))
+    direction = columns.ChoiceFieldColumn(verbose_name=_('Data direction'))
     purpose = columns.ChoiceFieldColumn(verbose_name=_('Purpose'))
-    needed_for_production = columns.BooleanColumn(verbose_name=_('Needed'))
+    needed_for_production = columns.BooleanColumn(verbose_name=_('Required'))
     via = tables.Column(linkify=True, orderable=False, verbose_name=_('Via'))
     path = PathColumn(verbose_name=_('Path'))
     status = columns.ChoiceFieldColumn(verbose_name=_('Status'))

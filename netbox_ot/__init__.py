@@ -9,7 +9,10 @@ from netbox.plugins import PluginConfig
 class NetBoxOTConfig(PluginConfig):
     name = 'netbox_ot'
     verbose_name = 'OT'
-    description = 'OT systems, zones, conduits, data flows and remote access, with reports and topology views.'
+    description = (
+        'Document OT systems, zones, conduits, data flows and remote access. Includes reports and topology '
+        'views.'
+    )
     version = '0.1.0'
     author = 'Matti'
     base_url = 'ot'

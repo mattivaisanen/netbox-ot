@@ -48,7 +48,7 @@ menu = PluginMenu(
             _report('report_audit', _('Audit Report'), 'netbox_ot.view_otsystem'),
         )),
         (_('Lists'), (
-            _item('systemkind', _('System Kinds')),
+            _item('systemkind', _('System Types')),
             _item('protocol', _('Protocols')),
         )),
     ),

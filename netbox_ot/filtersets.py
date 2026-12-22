@@ -37,9 +37,9 @@ class ProtocolFilterSet(OrganizationalModelFilterSet):
 
 
 class OTSystemFilterSet(TenancyFilterSet, PrimaryModelFilterSet):
-    kind_id = django_filters.ModelMultipleChoiceFilter(queryset=SystemKind.objects.all(), label=_('Kind (ID)'))
+    kind_id = django_filters.ModelMultipleChoiceFilter(queryset=SystemKind.objects.all(), label=_('Type (ID)'))
     kind = django_filters.ModelMultipleChoiceFilter(
-        field_name='kind__slug', queryset=SystemKind.objects.all(), to_field_name='slug', label=_('Kind (slug)'),
+        field_name='kind__slug', queryset=SystemKind.objects.all(), to_field_name='slug', label=_('Type (slug)'),
     )
     status = django_filters.MultipleChoiceFilter(choices=SystemStatusChoices)
     criticality = django_filters.MultipleChoiceFilter(choices=CriticalityChoices)
@@ -149,7 +149,7 @@ class DataFlowFilterSet(PrimaryModelFilterSet):
     target_type = ContentTypeFilter()
     system_id = django_filters.ModelMultipleChoiceFilter(
         queryset=OTSystem.objects.all(), method='filter_system',
-        label=_('OT system (ID): flows at the system or one of its members'),
+        label=_('OT system (ID): data flows of the system or its members'),
     )
 
     class Meta:

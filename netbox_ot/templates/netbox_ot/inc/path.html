@@ -8,14 +8,14 @@ plugin and waiting for confirmation. See paths.py.
     {% trans "Path" %}
     {% if not route.needed %}
     {% elif route.is_confirmed and route.fits %}<span class="badge text-bg-green ms-1">{% trans "Confirmed" %}</span>
-    {% elif route.is_confirmed %}<span class="badge text-bg-red ms-1">{% trans "No longer fits" %}</span>
+    {% elif route.is_confirmed %}<span class="badge text-bg-red ms-1">{% trans "No longer valid" %}</span>
     {% elif route.suggestion is not None %}<span class="badge text-bg-orange ms-1">{% trans "Suggested" %}</span>
-    {% else %}<span class="badge text-bg-red ms-1">{% trans "No route" %}</span>{% endif %}
+    {% else %}<span class="badge text-bg-red ms-1">{% trans "No path" %}</span>{% endif %}
   </h2>
   {% if not route.waypoints.0 or not route.waypoints|last %}
-    <div class="card-body text-muted">{% trans "An end has no zone yet, so the path can't be worked out. Put its prefix in a zone." %}</div>
+    <div class="card-body text-muted">{% trans "The path cannot be calculated because an end has no zone. Add the prefix of that end to a zone." %}</div>
   {% elif not route.needed %}
-    <div class="card-body text-muted">{% trans "Both ends are in the same zone: the flow passes no conduit." %}</div>
+    <div class="card-body text-muted">{% trans "Both ends are in the same zone, so the data flow does not pass through a conduit." %}</div>
   {% elif steps %}
     <ul class="list-group list-group-flush">
       {% for step in steps %}
@@ -37,7 +37,7 @@ plugin and waiting for confirmation. See paths.py.
       {% endfor %}
     </ul>
   {% else %}
-    <div class="card-body text-muted">{% trans "No conduits lead from the source's zone to the target's. Add the missing conduit, or check the zones." %}</div>
+    <div class="card-body text-muted">{% trans "No conduits connect the zone of the source to the zone of the target. Add the missing conduit, or check the zones." %}</div>
   {% endif %}
   {% if route.needed %}
     <div class="card-footer d-flex flex-wrap gap-2 align-items-center">

@@ -48,11 +48,11 @@ class PageTests(TestCase):
             self.assertPage(reverse(f'plugins:netbox_ot:{name}'))
         # One Findings list for the plant, narrowed to a system.
         findings_url = reverse('plugins:netbox_ot:report_findings')
-        self.assertContains(self.assertPage(findings_url), 'No route')
+        self.assertContains(self.assertPage(findings_url), 'No path')
         other = OTSystem.objects.create(name='M9', site=self.plant.site)
         narrowed = self.assertPage(f'{findings_url}?system={other.pk}')
-        self.assertContains(narrowed, 'Known by name only')
-        self.assertNotContains(narrowed, 'No route')
+        self.assertContains(narrowed, 'No details recorded')
+        self.assertNotContains(narrowed, 'No path')
         audit = reverse('plugins:netbox_ot:report_audit')
         self.assertPage(f'{audit}?site_id={self.plant.site.pk}')
         response = self.client.get(f'{audit}?site_id={self.plant.site.pk}&format=zip')
@@ -101,16 +101,16 @@ class PageTests(TestCase):
         self.assertEqual(
             [obj for obj, _detail in findings.BY_KEY[findings.KNOWLEDGE_NAME_ONLY].find()], [system],
         )
-        self.assertContains(self.assertPage(system.get_absolute_url()), 'What Is Documented')
+        self.assertContains(self.assertPage(system.get_absolute_url()), 'Documentation Status')
         system.operating_notes = 'Start from the main panel.'
         system.save()
         self.assertEqual(findings.BY_KEY[findings.KNOWLEDGE_NAME_ONLY].find(), [])
 
     def test_starter_zones_only_while_empty(self):
-        self.assertNotContains(self.assertPage(reverse('plugins:netbox_ot:zone_list')), 'Create Starter Zones')
+        self.assertNotContains(self.assertPage(reverse('plugins:netbox_ot:zone_list')), 'Create Default Zones')
         Conduit.objects.all().delete()
         Zone.objects.all().delete()
-        self.assertContains(self.assertPage(reverse('plugins:netbox_ot:zone_list')), 'Create Starter Zones')
+        self.assertContains(self.assertPage(reverse('plugins:netbox_ot:zone_list')), 'Create Default Zones')
         self.client.post(reverse('plugins:netbox_ot:zone_starter'))
         self.assertEqual(Zone.objects.get(level='outside').name, 'Internet')
         self.assertEqual(Zone.objects.count(), 5)

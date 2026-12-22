@@ -28,9 +28,9 @@
         </tr>
         <tr><th scope="row">{% trans "Target address" %}</th><td>{{ object.target_address|linkify|placeholder }}</td></tr>
         <tr><th scope="row">{% trans "Protocol" %}</th><td>{{ object.protocol|linkify }}{% if object.ports %} {{ object.ports_display }}{% endif %}</td></tr>
-        <tr><th scope="row">{% trans "Data goes" %}</th><td>{{ object.get_direction_display }}</td></tr>
+        <tr><th scope="row">{% trans "Data direction" %}</th><td>{{ object.get_direction_display }}</td></tr>
         <tr><th scope="row">{% trans "Purpose" %}</th><td>{{ object.get_purpose_display }}</td></tr>
-        <tr><th scope="row">{% trans "Needed for production" %}</th><td>{% checkmark object.needed_for_production %}</td></tr>
+        <tr><th scope="row">{% trans "Required for production" %}</th><td>{% checkmark object.needed_for_production %}</td></tr>
         <tr><th scope="row">{% trans "Via" %}</th><td>{{ object.via|linkify|placeholder }}</td></tr>
         <tr><th scope="row">{% trans "Status" %}</th><td>{% badge object.get_status_display bg_color=object.get_status_color %}</td></tr>
         <tr><th scope="row">{% trans "Description" %}</th><td>{{ object.description|placeholder }}</td></tr>
@@ -61,7 +61,7 @@
           </tr>
         </table>
         <div class="card-body">
-          {% if object.procedure %}{{ object.procedure|markdown }}{% else %}<span class="text-muted">{% trans "No procedure recorded." %}</span>{% endif %}
+          {% if object.procedure %}{{ object.procedure|markdown }}{% else %}<span class="text-muted">{% trans "No procedure is recorded." %}</span>{% endif %}
         </div>
       </div>
       {% include 'netbox_ot/inc/contacts.html' %}

@@ -73,8 +73,8 @@ def _summary(flow, ours_is_source, ours):
     ports = f' {flow.ports_display}' if flow.ports else ''
     conversation = f'{flow.protocol}{ports}'
     if ours_is_source:
-        return f'#{flow.pk} · {end_label(ours)} opens {conversation}'
-    return f'#{flow.pk} · opens {conversation} to {end_label(ours)}'
+        return f'#{flow.pk} · {end_label(ours)} starts {conversation}'
+    return f'#{flow.pk} · starts {conversation} to {end_label(ours)}'
 
 
 def system_flows(system):

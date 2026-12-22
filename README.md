@@ -12,7 +12,7 @@ auditor's questions about it.
 
 - **OT systems**: one record per machine or application, with its devices,
   contacts, operating notes and recovery notes. A name is enough to start.
-- **What Is Documented**: a checklist on each system that shows what is
+- **Documentation Status**: a checklist on each system that shows what is
   still missing.
 - **Zones**: networks that share a level of protection. A device's zone
   follows from its IP addresses.

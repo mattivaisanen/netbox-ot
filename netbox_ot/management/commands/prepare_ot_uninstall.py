@@ -53,14 +53,14 @@ def _rows():
         'notifications': Notification.objects.filter(**ours),
         'bookmarks': Bookmark.objects.filter(**ours),
         'subscriptions': Subscription.objects.filter(**ours),
-        'changelog entries': ObjectChange.objects.filter(
+        'change log entries': ObjectChange.objects.filter(
             Q(changed_object_type__app_label=APP_LABEL) | Q(related_object_type__app_label=APP_LABEL)
         ),
         'journal entries': JournalEntry.objects.filter(assigned_object_type__app_label=APP_LABEL),
         'contact assignments': ContactAssignment.objects.filter(**ours),
         'tag assignments': TaggedItem.objects.filter(content_type__app_label=APP_LABEL),
         'image attachments': ImageAttachment.objects.filter(**ours),
-        'saved table configs': TableConfig.objects.filter(**ours),
+        'saved table configurations': TableConfig.objects.filter(**ours),
         'search index entries': CachedValue.objects.filter(**ours),
         'background jobs': Job.objects.filter(**ours),
     }
@@ -89,9 +89,9 @@ def _only_ours(obj):
 
 class Command(BaseCommand):
     help = (
-        "Delete NetBox rows that point at this plugin's objects (changelog and journal entries, contact assignments, "
-        'notifications, tag assignments, ...) and take its object types off custom fields, tags, event rules, '
-        'permissions and the like, so NetBox keeps working after the plugin is removed.'
+        "Delete the NetBox records that refer to this plugin's objects, such as change log entries, journal "
+        "entries, contact assignments, notifications and tag assignments. Also remove its object types from "
+        "custom fields, tags, event rules and permissions. Run this command before you uninstall the plugin."
     )
 
     def add_arguments(self, parser):
@@ -111,17 +111,17 @@ class Command(BaseCommand):
             deleted = [str(obj) for obj in objects if _only_ours(obj)]
             kept = [str(obj) for obj in objects if not _only_ours(obj)]
             if kept:
-                self.stdout.write(f'{label} to take OT object types off: {", ".join(kept)}')
+                self.stdout.write(f"{label} to remove OT object types from: {', '.join(kept)}")
             if deleted:
-                self.stdout.write(f'{label} only for OT objects, to delete: {", ".join(deleted)}')
+                self.stdout.write(f"{label} used only for OT objects, to delete: {', '.join(deleted)}")
         if object_fields:
             names = ', '.join(str(field) for field in object_fields)
-            self.stdout.write(f'custom fields pointing at OT objects, to delete: {names}')
+            self.stdout.write(f'custom fields that refer to OT objects, to delete: {names}')
 
         if dry_run:
             return
         if interactive and input('Remove these? [y/N] ').strip().lower() not in ('y', 'yes'):
-            self.stdout.write('Nothing removed.')
+            self.stdout.write('Nothing was removed.')
             return
 
         with transaction.atomic():
@@ -136,6 +136,6 @@ class Command(BaseCommand):
             for field in object_fields:
                 field.delete()
         self.stdout.write(self.style.SUCCESS(
-            'Done. Run `manage.py migrate netbox_ot zero` (this deletes all OT data), then take netbox_ot '
-            'out of PLUGINS and restart NetBox.'
+            'Done. Run `manage.py migrate netbox_ot zero`, which deletes all OT data. Then remove netbox_ot '
+            'from PLUGINS and restart NetBox.'
         ))

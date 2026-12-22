@@ -104,8 +104,8 @@ class SystemKind(OrganizationalModel):
 
     class Meta:
         ordering = ('name',)
-        verbose_name = _('system kind')
-        verbose_name_plural = _('system kinds')
+        verbose_name = _('system type')
+        verbose_name_plural = _('system types')
 
 
 class Protocol(OrganizationalModel):
@@ -113,7 +113,7 @@ class Protocol(OrganizationalModel):
     default_ports = ArrayField(
         base_field=models.PositiveIntegerField(validators=(MinValueValidator(1), MaxValueValidator(65535))),
         blank=True, default=list, verbose_name=_('default ports'),
-        help_text=_('Filled in on a data flow that gives no ports of its own.'),
+        help_text=_('These ports are used for data flows that have no ports of their own.'),
     )
 
     class Meta:
@@ -127,15 +127,15 @@ class OTSystem(LogsLinks, ContactsMixin, PrimaryModel):
     A machining centre, an automated storage system, an FMS: one record. It
     may have many devices, one, or none at all.
     """
-    name = models.CharField(verbose_name=_('name'), max_length=100, help_text=_('The name operators use.'))
+    name = models.CharField(verbose_name=_('name'), max_length=100, help_text=_('The name that operators use.'))
     kind = models.ForeignKey(
         to=SystemKind, on_delete=models.PROTECT, related_name='systems', blank=True, null=True,
-        verbose_name=_('kind'),
+        verbose_name=_('type'),
     )
     site = _netbox_fk('dcim.Site', models.PROTECT, related_name='ot_systems', verbose_name=_('site'))
     location = _netbox_fk(
         'dcim.Location', models.SET_NULL, related_name='ot_systems', blank=True, null=True,
-        verbose_name=_('location'), help_text=_('The cell, line or hall the system stands in.'),
+        verbose_name=_('location'), help_text=_('The cell, production line or hall where the system is located.'),
     )
     status = models.CharField(
         verbose_name=_('status'), max_length=30, choices=SystemStatusChoices,
@@ -154,19 +154,20 @@ class OTSystem(LogsLinks, ContactsMixin, PrimaryModel):
     )
     operating_notes = models.TextField(
         verbose_name=_('operating notes'), blank=True,
-        help_text=_('How to start, stop and use it, and who to call. Markdown.'),
+        help_text=_('How to start, stop and use the system, and who to contact. Markdown is supported.'),
     )
     recovery_notes = models.TextField(
         verbose_name=_('recovery notes'), blank=True,
-        help_text=_('Where backups, install media and licences are. Markdown.'),
+        help_text=_('Where to find backups, installation media and licenses. Markdown is supported.'),
     )
     internal_network = _netbox_fk(
         'ipam.VRF', models.SET_NULL, related_name='ot_systems', blank=True, null=True,
-        verbose_name=_('internal network'), help_text=_("The machine's own LAN, when it has one."),
+        verbose_name=_('internal network'), help_text=_('The local network inside the machine, if it has one.'),
     )
     gateway = _netbox_fk(
         'dcim.Device', models.SET_NULL, related_name='+', blank=True, null=True,
-        verbose_name=_('gateway'), help_text=_('The device that joins the internal network to the plant network.'),
+        verbose_name=_('gateway'), help_text=_('The device that connects the internal network to the plant '
+                                               'network.'),
     )
     tenant = _netbox_fk(
         'tenancy.Tenant', models.SET_NULL, related_name='ot_systems', blank=True, null=True,
@@ -247,18 +248,20 @@ class Zone(LogsLinks, PrimaryModel):
     """
     name = models.CharField(
         verbose_name=_('name'), max_length=100, unique=True,
-        help_text=_('Networks with the same protection: one cell, the plant floor, the office, the internet.'),
+        help_text=_('A zone is a group of networks with the same protection, for example one cell, the plant '
+                    'floor, the office or the internet.'),
     )
     level = models.CharField(
         verbose_name=_('level'), max_length=10, choices=ZoneLevelChoices, blank=True,
         help_text=_(
-            'Purdue level, for the zone map and the checks on conduits. Outside: the internet or a vendor\'s '
-            'network; data flow ends given by name only are there.'
+            'The Purdue level, used for the zone map and the checks on conduits. "External" is for the '
+            'internet and the networks of vendors. Data flow ends that have only a name are also in this '
+            'zone.'
         ),
     )
     security_level_target = models.PositiveSmallIntegerField(
         verbose_name=_('target security level'), blank=True, null=True,
-        validators=(MinValueValidator(0), MaxValueValidator(4)), help_text=_('SL-T, 0 to 4.'),
+        validators=(MinValueValidator(0), MaxValueValidator(4)), help_text=_('Security level (SL-T) from 0 to 4.'),
     )
     prefixes = models.ManyToManyField(
         to='ipam.Prefix', through='ZonePrefix', related_name='ot_zones', blank=True, verbose_name=_('prefixes'),
@@ -306,7 +309,7 @@ class Conduit(LogsLinks, PrimaryModel):
     """
     name = models.CharField(
         verbose_name=_('name'), max_length=100, unique=True, blank=True,
-        help_text=_('Leave empty for "Zone A ↔ Zone B".'),
+        help_text=_('Leave blank to use the name "Zone A ↔ Zone B".'),
     )
     zone_a = models.ForeignKey(
         to=Zone, on_delete=models.PROTECT, related_name='conduits_a', verbose_name=_('zone A'),
@@ -316,11 +319,11 @@ class Conduit(LogsLinks, PrimaryModel):
     )
     enforced_by = models.ManyToManyField(
         to='dcim.Device', through='ConduitDevice', related_name='ot_conduits', blank=True,
-        verbose_name=_('enforced by'), help_text=_('The firewalls or routers that filter it.'),
+        verbose_name=_('enforced by'), help_text=_('The firewalls or routers that filter the traffic.'),
     )
     policy = models.CharField(
         verbose_name=_('policy'), max_length=200, blank=True,
-        help_text=_('Where the rule set is, as text or a link. Not the rules themselves.'),
+        help_text=_('A description of the firewall rules, or a link to them. Do not enter the rules themselves.'),
     )
 
     logged_links = ('enforced_by',)
@@ -336,7 +339,7 @@ class Conduit(LogsLinks, PrimaryModel):
     def clean(self):
         super().clean()
         if self.zone_a_id and self.zone_a_id == self.zone_b_id:
-            raise ValidationError({'zone_b': _('A conduit joins two different zones.')})
+            raise ValidationError({'zone_b': _('A conduit must connect two different zones.')})
         self._fill_name()
 
     def save(self, *args, **kwargs):
@@ -403,8 +406,8 @@ class DataFlow(ContactsMixin, PrimaryModel):
     source_id = models.PositiveBigIntegerField(blank=True, null=True)
     source = GenericForeignKey(ct_field='source_type', fk_field='source_id')
     source_external = models.CharField(
-        verbose_name=_('outside source'), max_length=100, blank=True,
-        help_text=_('An end outside the plant with no NetBox object, such as a vendor\'s cloud service.'),
+        verbose_name=_('external source'), max_length=100, blank=True,
+        help_text=_('An end outside the plant that is not in NetBox, for example a cloud service of a vendor.'),
     )
     target_type = _netbox_fk(
         'contenttypes.ContentType', models.PROTECT, related_name='+', limit_choices_to=flow_end_q,
@@ -413,12 +416,13 @@ class DataFlow(ContactsMixin, PrimaryModel):
     target_id = models.PositiveBigIntegerField(blank=True, null=True)
     target = GenericForeignKey(ct_field='target_type', fk_field='target_id')
     target_external = models.CharField(
-        verbose_name=_('outside target'), max_length=100, blank=True,
-        help_text=_('An end outside the plant with no NetBox object, such as a vendor\'s cloud service.'),
+        verbose_name=_('external target'), max_length=100, blank=True,
+        help_text=_('An end outside the plant that is not in NetBox, for example a cloud service of a vendor.'),
     )
     target_address = _netbox_fk(
         'ipam.IPAddress', models.SET_NULL, related_name='ot_flows', blank=True, null=True,
-        verbose_name=_('target address'), help_text=_('The address actually dialled, such as a NAT outside address.'),
+        verbose_name=_('target address'), help_text=_('The address that is used for the connection, for example '
+                                                      'the external address of a NAT.'),
     )
     protocol = models.ForeignKey(
         to=Protocol, on_delete=models.PROTECT, related_name='data_flows', verbose_name=_('protocol'),
@@ -428,12 +432,13 @@ class DataFlow(ContactsMixin, PrimaryModel):
         blank=True, default=list, verbose_name=_('ports'),
     )
     direction = models.CharField(
-        verbose_name=_('data goes'), max_length=20, choices=DirectionChoices, default=DirectionChoices.TO_TARGET,
-        help_text=_('The source opens the connection. Data can still flow back.'),
+        verbose_name=_('data direction'), max_length=20, choices=DirectionChoices, default=DirectionChoices.TO_TARGET,
+        help_text=_('The source starts the connection. Data can still be sent in both directions.'),
     )
     purpose = models.CharField(verbose_name=_('purpose'), max_length=30, choices=PurposeChoices)
     needed_for_production = models.BooleanField(
-        verbose_name=_('needed for production'), default=False, help_text=_('Production stops without it.'),
+        verbose_name=_('required for production'), default=False,
+        help_text=_('Production stops if this data flow does not work.'),
     )
     via_type = _netbox_fk(
         'contenttypes.ContentType', models.PROTECT, related_name='+', limit_choices_to=flow_via_q,
@@ -443,7 +448,7 @@ class DataFlow(ContactsMixin, PrimaryModel):
     via = GenericForeignKey(ct_field='via_type', fk_field='via_id')
     path = ArrayField(
         base_field=models.PositiveIntegerField(), blank=True, default=list, verbose_name=_('path'),
-        help_text=_('IDs of the conduits the flow passes, in order from the source.'),
+        help_text=_('The IDs of the conduits that the data flow passes through, in order from the source.'),
     )
     path_confirmed = models.DateTimeField(verbose_name=_('path confirmed'), blank=True, null=True)
     path_confirmed_by = models.CharField(verbose_name=_('path confirmed by'), max_length=150, blank=True)
@@ -456,11 +461,11 @@ class DataFlow(ContactsMixin, PrimaryModel):
     )
     access_enabled = models.CharField(
         verbose_name=_('access enabled'), max_length=20, choices=AccessEnabledChoices, blank=True,
-        help_text=_('How remote access is switched on.'),
+        help_text=_('How remote access is enabled.'),
     )
     procedure = models.TextField(
         verbose_name=_('procedure'), blank=True,
-        help_text=_('How remote access is requested and switched on. Markdown.'),
+        help_text=_('How to request and enable remote access. Markdown is supported.'),
     )
 
     # source, target and via by their own names: NetBox turns them into what the form reads.
@@ -489,10 +494,11 @@ class DataFlow(ContactsMixin, PrimaryModel):
             has_object = getattr(self, f'{end}_type_id') is not None and getattr(self, f'{end}_id') is not None
             external = getattr(self, f'{end}_external')
             if has_object == bool(external):
-                errors[f'{end}_external'] = _('Pick an object, or name an end outside the plant, not both.') \
-                    if has_object else _('Pick an object, or name an end outside the plant.')
+                errors[f'{end}_external'] = _('Select an object or enter the name of an end outside the '
+                                              'plant, not both.') \
+                    if has_object else _('Select an object, or enter the name of an end outside the plant.')
         if not errors and self.source_external and self.target_external:
-            errors['target_external'] = _('At least one end must be in NetBox.')
+            errors['target_external'] = _('At least one end must be an object in NetBox.')
         if errors:
             raise ValidationError(errors)
         if self.source_type_id and self.source_type_id == self.target_type_id and self.source_id == self.target_id:
@@ -513,7 +519,7 @@ class DataFlow(ContactsMixin, PrimaryModel):
     def sentence(self):
         """The flow as one sentence: "PLC talks to MES over OPC UA 4840, for production data"."""
         ports = f' {self.ports_display}' if self.ports else ''
-        return _('{source} talks to {target} over {protocol}{ports}, for {purpose}').format(
+        return _('{source} connects to {target} using {protocol}{ports}, for {purpose}').format(
             source=self.source_label, target=self.target_label, protocol=self.protocol, ports=ports,
             purpose=self.get_purpose_display().lower(),
         )

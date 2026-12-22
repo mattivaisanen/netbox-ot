@@ -71,19 +71,20 @@ def flow_findings(route, name=str):
     if route.needed and not (route.is_confirmed and route.fits):
         source, target = _zone_names(route.waypoints[0], name), _zone_names(route.waypoints[-1], name)
         if route.is_confirmed:
-            found.append((CONDUIT_MISMATCH, _('The confirmed path no longer leads from {source} to {target}.').format(
+            found.append((CONDUIT_MISMATCH, _('The confirmed path no longer connects {source} to {target}.').format(
                 source=source, target=target,
             )))
         elif route.suggestion is not None:
-            found.append((CONDUIT_MISMATCH, _('Suggested, not confirmed: {path}').format(
+            found.append((CONDUIT_MISMATCH, _('This path is suggested but not confirmed: {path}').format(
                 path=_path_text(route.suggestion, name),
             )))
         else:
-            found.append((FLOW_WITHOUT_CONDUIT, _('No conduits lead from {source} to {target}.').format(
+            found.append((FLOW_WITHOUT_CONDUIT, _('No conduits connect {source} to {target}.').format(
                 source=source, target=target,
             )))
     if dmz := passed_dmz(route.legs()):
-        found.append((PASSES_DMZ, _('Through {zones} without stopping. Set Via to a proxy or jump host there.').format(
+        found.append((PASSES_DMZ, _('The data flow goes through {zones} without stopping there. Set "Via" to '
+                                    'a proxy or jump host in that zone.').format(
             zones=_zone_names(dmz, name),
         )))
     return found
@@ -144,23 +145,24 @@ def _systems(**filters):
 
 FINDINGS = (
     Finding(
-        FLOW_WITHOUT_CONDUIT, _('No route'), DataFlow,
-        _('A data flow leaves its zone, and no conduits lead to its target.'),
+        FLOW_WITHOUT_CONDUIT, _('No path'), DataFlow,
+        _('A data flow leaves its zone, but no conduits connect it to its target.'),
         lambda: _flows_with(FLOW_WITHOUT_CONDUIT),
     ),
     Finding(
         CONDUIT_MISMATCH, _('Path not confirmed'), DataFlow,
-        _('Nobody has confirmed the conduits a data flow passes, or the confirmed path no longer leads to its target.'),
+        _('The conduits of a data flow are not confirmed, or the confirmed path no longer connects to the '
+          'target.'),
         lambda: _flows_with(CONDUIT_MISMATCH),
     ),
     Finding(
-        PASSES_DMZ, _('Passes the DMZ without stopping'), DataFlow,
-        _('Traffic between the plant and IT should end in the DMZ, at a proxy or jump host (the via).'),
+        PASSES_DMZ, _('Passes through the DMZ without stopping'), DataFlow,
+        _('Traffic between the plant and IT should stop in the DMZ, at a proxy or jump host (Via).'),
         lambda: _flows_with(PASSES_DMZ),
     ),
     Finding(
         CONDUIT_SKIPS_LEVEL, _('Conduit skips a level'), Conduit,
-        _('A conduit joins the plant floor (levels 0 to 3) straight to a level above the DMZ.'),
+        _('A conduit connects the plant floor (levels 0 to 3) directly to a level above the DMZ.'),
         conduits_skipping_level,
     ),
     Finding(
@@ -169,13 +171,13 @@ FINDINGS = (
         lambda: _systems(vendor_support=VendorSupportChoices.ENDED),
     ),
     Finding(
-        KNOWLEDGE_NAME_ONLY, _('Known by name only'), OTSystem,
-        _('Nothing but the name is recorded: no devices, data flows or notes.'),
+        KNOWLEDGE_NAME_ONLY, _('No details recorded'), OTSystem,
+        _('Only the name is recorded. There are no devices, data flows or notes.'),
         lambda: [(system, '') for system in systems_known_by_name_only()],
     ),
     Finding(
         NO_OWNER, _('No system owner'), OTSystem,
-        _('No contact has the System owner role on the system.'),
+        _('No contact has the System owner role for this system.'),
         lambda: [(system, '') for system in systems_without_owner()],
     ),
 )
