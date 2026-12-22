@@ -74,6 +74,10 @@ class OTSystemTable(TenancyColumnsMixin, PrimaryModelTable):
 
     class Meta(PrimaryModelTable.Meta):
         model = OTSystem
+        empty_text = _(
+            'No OT systems found. '
+            'An OT system groups the devices and virtual machines that run one process.'
+        )
         fields = (
             'pk', 'id', 'name', 'kind', 'site', 'location', 'status', 'criticality', 'vendor',
             'vendor_support', 'internal_network', 'gateway', 'device_count', 'tenant', 'tenant_group',
