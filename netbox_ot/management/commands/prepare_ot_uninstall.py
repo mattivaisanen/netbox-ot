@@ -16,7 +16,7 @@ permissions (deleting the ones that were only about this plugin), and
 deletes custom fields whose values are this plugin's objects.
 
 The plugin's own tables are left alone; `migrate netbox_ot zero`
-removes those. Devices, IP addresses, VRFs, contacts and the contact roles
+removes those and the OT data in them. Devices, IP addresses, VRFs, contacts and the contact roles
 the plugin made stay.
 """
 from django.core.management.base import BaseCommand
@@ -136,6 +136,6 @@ class Command(BaseCommand):
             for field in object_fields:
                 field.delete()
         self.stdout.write(self.style.SUCCESS(
-            'Done. Run `manage.py migrate netbox_ot zero`, then take netbox_ot '
+            'Done. Run `manage.py migrate netbox_ot zero` (this deletes all OT data), then take netbox_ot '
             'out of PLUGINS and restart NetBox.'
         ))

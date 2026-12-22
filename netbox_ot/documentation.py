@@ -27,10 +27,18 @@ class Item:
     required: bool = True
 
 
-def checklist(system, members, zones, flows, routes, remote_accesses):
+def _recorded(objects):
+    return _('{count} recorded').format(count=len(objects))
+
+
+def checklist(system, members, zones, routes, remote_accesses, access):
     """
-    Items for one system. `flows` are its data flows (not retired),
-    `routes` their paths.Route objects, `remote_accesses` its remote access flows.
+    Items for one system. `routes` holds the paths.Route of each of its data
+    flows (not retired), `remote_accesses` its remote access flows.
+
+    A line is ticked by what is recorded, so it means the same to everyone;
+    names and counts cover only what the user may view (`access`). A user
+    who may view no data flows at all gets no lines about them.
     """
     edit = reverse('plugins:netbox_ot:otsystem_edit', kwargs={'pk': system.pk})
     back = {'return_url': system.get_absolute_url()}
@@ -45,20 +53,26 @@ def checklist(system, members, zones, flows, routes, remote_accesses):
         {'object_type': system_type.pk, 'object_id': system.pk, **back},
     )
     has_owner = not findings.systems_without_owner(type(system).objects.filter(pk=system.pk)).exists()
-    open_paths = sum(1 for route in routes if not route.ok)
-    return [
-        Item(_('Devices and VMs'), bool(members), _('{count} recorded').format(count=len(members)),
+    paths_done = bool(routes) and all(route.ok for route in routes.values())
+    flows = access.visible(routes)
+    open_paths = sum(1 for flow in flows if not routes[flow].ok)
+    items = [
+        Item(_('Devices and VMs'), bool(members), _recorded(access.visible(members)),
              f'{edit}?{urlencode(back)}', _('Add')),
         Item(_('System owner'), has_owner, url=add_owner, action=_('Add contact')),
-        Item(_('Zones'), bool(zones), ', '.join(str(zone) for zone in zones),
+        Item(_('Zones'), bool(zones), ', '.join(str(zone) for zone in access.visible(zones)),
              reverse('plugins:netbox_ot:otsystem_members', kwargs={'pk': system.pk}), _('Check addresses')),
-        Item(_('Data flows'), bool(flows), _('{count} recorded').format(count=len(flows)), add_flow, _('Add')),
-        Item(_('Paths confirmed'), bool(flows) and not open_paths,
-             _('{count} open').format(count=open_paths) if open_paths else '',
-             reverse('plugins:netbox_ot:otsystem_flows', kwargs={'pk': system.pk}), _('Review')),
-        Item(_('Remote access'), bool(remote_accesses),
-             _('{count} recorded').format(count=len(remote_accesses)) if remote_accesses else _('None recorded'),
-             add_access, _('Add'), required=False),
+    ]
+    if access.user.has_perm('netbox_ot.view_dataflow'):
+        items += [
+            Item(_('Data flows'), bool(routes), _recorded(flows), add_flow, _('Add')),
+            Item(_('Paths confirmed'), paths_done, _('{count} open').format(count=open_paths) if open_paths else '',
+                 reverse('plugins:netbox_ot:otsystem_flows', kwargs={'pk': system.pk}), _('Review')),
+            Item(_('Remote access'), bool(remote_accesses),
+                 _recorded(access.visible(remote_accesses)) if remote_accesses else _('None recorded'),
+                 add_access, _('Add'), required=False),
+        ]
+    return items + [
         Item(_('Operating notes'), bool(system.operating_notes), url=f'{edit}?{urlencode(back)}', action=_('Write')),
         Item(_('Recovery notes'), bool(system.recovery_notes), url=f'{edit}?{urlencode(back)}', action=_('Write')),
     ]

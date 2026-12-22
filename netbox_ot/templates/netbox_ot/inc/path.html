@@ -27,7 +27,7 @@ plugin and waiting for confirmation. See paths.py.
         {% elif step.conduit %}
           <li class="list-group-item ps-5">
             <i class="mdi mdi-wall-fire" aria-hidden="true"></i> {{ step.conduit|linkify }}
-            <span class="text-secondary small">{% for device in step.conduit.enforced_by.all %}{{ device }}{% if not forloop.last %}, {% endif %}{% endfor %}</span>
+            <span class="text-secondary small">{% for device in step.devices %}{{ device }}{% if not forloop.last %}, {% endif %}{% endfor %}</span>
           </li>
         {% else %}
           <li class="list-group-item ps-5">

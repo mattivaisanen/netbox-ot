@@ -45,7 +45,15 @@
 | Confirm path | `change_dataflow` |
 | The audit report | view on all five models |
 
-Every list and report shows only the objects the user may view.
+Pages, lists and reports show only the objects the user may view. This
+goes for what a page gathers from elsewhere too: a system's Network tab
+needs `dcim.view_device` and `ipam.view_ipaddress` to show devices and
+addresses, and contacts need `tenancy.view_contactassignment`. Where
+leaving something out would mislead, such as a step in a path, the page
+says **Hidden**.
+
+An object shows its own fields as elsewhere in NetBox: a data flow names
+its two ends, and a conduit its two zones.
 
 ## Upgrading
 
@@ -66,7 +74,8 @@ order instead:
 
 1. `python manage.py prepare_ot_uninstall` removes those rows. Add
    `--dry-run` to only list them.
-2. `python manage.py migrate netbox_ot zero` drops the plugin's tables.
+2. `python manage.py migrate netbox_ot zero` deletes the plugin's tables and
+   all OT data in them. Make a database backup first if you may need it.
 3. Take `netbox_ot` out of `PLUGINS` and restart NetBox.
 4. `pip uninstall netbox-ot`.
 

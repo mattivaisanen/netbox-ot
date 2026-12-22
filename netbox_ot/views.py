@@ -1,7 +1,7 @@
 from django.contrib import messages
 from django.contrib.contenttypes.models import ContentType
 from django.db import transaction
-from django.db.models import Count, Q
+from django.db.models import Count, Prefetch, Q
 from django.http import HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -14,10 +14,11 @@ from dcim.models import Device, Location
 from ipam.filtersets import PrefixFilterSet
 from ipam.models import VRF, IPAddress, Prefix
 from netbox.views import generic
-from utilities.views import ConditionalLoginRequiredMixin, ViewTab, register_model_view
+from utilities.views import ConditionalLoginRequiredMixin, GetReturnURLMixin, ViewTab, register_model_view
 from virtualization.models import VirtualMachine
 
 from . import documentation, filtersets, findings, forms, public, tables, topology
+from .access import HIDDEN, Access
 from .choices import FlowStatusChoices, PurposeChoices, ZoneLevelChoices
 from .filtersets import flows_at_systems_q
 from .models import Conduit, DataFlow, OTSystem, Protocol, SystemKind, Zone, ZonePrefix, with_flow_count
@@ -37,9 +38,15 @@ class IntroListView(generic.ObjectListView):
         return {'intro': f'{MODEL_SENTENCE} {self.intro}'}
 
 
-def _contacts_by_role(obj):
-    """The object's contacts, ordered by role, for the overview card."""
-    return obj.contacts.select_related('contact', 'role').order_by('role__name', 'priority', 'contact__name')
+def _viewable(relation, model, user):
+    """prefetch_related() argument for a many-to-many field, holding only what the user may view."""
+    return Prefetch(relation, queryset=model.objects.restrict(user, 'view'))
+
+
+def _contacts_by_role(obj, user):
+    """The object's contacts the user may view, ordered by role, for the overview card."""
+    assignments = obj.contacts.restrict(user, 'view').select_related('contact', 'role')
+    return assignments.order_by('role__name', 'priority', 'contact__name')
 
 
 #
@@ -173,7 +180,8 @@ class OTSystemView(generic.ObjectView):
     queryset = OTSystem.objects.select_related('site', 'location', 'vendor', 'internal_network', 'gateway', 'tenant')
 
     def get_extra_context(self, request, instance):
-        resolver = ZoneResolver()
+        user = request.user
+        resolver, access = ZoneResolver(), Access(user)
         all_flows = DataFlow.objects.filter(flows_at_systems_q([instance]))
         flows = list(all_flows.exclude(status=FlowStatusChoices.RETIRED).select_related(
             'target_address',
@@ -184,15 +192,15 @@ class OTSystemView(generic.ObjectView):
         remote_accesses = list(remote_access_flows([instance]).prefetch_related('source', 'target'))
         members = [*instance.devices.all(), *instance.virtual_machines.all()]
         return {
-            'contacts': _contacts_by_role(instance),
-            'zones': zones,
-            'member_count': len(members),
-            'flow_count': all_flows.count(),
-            'remote_accesses': remote_accesses,
-            'checklist': documentation.checklist(instance, members, zones, flows, routes.values(), remote_accesses),
+            'contacts': _contacts_by_role(instance, user),
+            'zones': access.visible(zones),
+            'member_count': len(access.visible(members)),
+            'flow_count': all_flows.restrict(user, 'view').count(),
+            'remote_accesses': access.visible(remote_accesses),
+            'checklist': documentation.checklist(instance, members, zones, routes, remote_accesses, access),
             # What this system needs: targets of its production flows.
             'dependencies': [
-                flow.target for flow in DataFlow.objects.filter(
+                flow.target for flow in DataFlow.objects.restrict(user, 'view').filter(
                     flows_at_systems_q([instance], ends=('source',)), needed_for_production=True,
                 ).prefetch_related('target')
             ],
@@ -200,7 +208,8 @@ class OTSystemView(generic.ObjectView):
                 [(instance, key, '') for key in findings.system_findings(instance)]
                 + [
                     (flow, key, detail)
-                    for flow, route in routes.items() for key, detail in findings.flow_findings(route)
+                    for flow in access.visible(flows)
+                    for key, detail in findings.flow_findings(routes[flow], access.name)
                 ]
             ),
         }
@@ -245,22 +254,27 @@ def _member_count(system):
 
 @register_model_view(OTSystem, 'members', path='network')
 class OTSystemMembersView(generic.ObjectView):
-    """The Network tab: each member with its role, addresses and zone, and the system's NAT."""
+    """
+    The Network tab: each member with its role, addresses and zone, and the
+    system's NAT, as far as the user may view them.
+    """
     queryset = OTSystem.objects.all()
     template_name = 'netbox_ot/otsystem_members.html'
     tab = ViewTab(label=gettext_lazy('Network'), badge=_member_count, weight=500)
 
     def get_extra_context(self, request, instance):
-        resolver = ZoneResolver()
+        user = request.user
+        resolver, access = ZoneResolver(), Access(user)
         members = [
-            *instance.devices.select_related('role', 'device_type__manufacturer', 'platform'),
-            *instance.virtual_machines.select_related('role', 'platform'),
+            *instance.devices.restrict(user, 'view').select_related('role', 'device_type__manufacturer', 'platform'),
+            *instance.virtual_machines.restrict(user, 'view').select_related('role', 'platform'),
         ]
         device_ids = [m.pk for m in members if m._meta.model_name == 'device']
         vm_ids = [m.pk for m in members if m._meta.model_name == 'virtualmachine']
         resolver.prime(device_ids=device_ids, vm_ids=vm_ids)
-        addresses = IPAddress.objects.filter(interface__device_id__in=device_ids).select_related('vrf', 'nat_inside')
-        vm_addresses = IPAddress.objects.filter(vminterface__virtual_machine_id__in=vm_ids).select_related('vrf')
+        viewable_ips = IPAddress.objects.restrict(user, 'view')
+        addresses = viewable_ips.filter(interface__device_id__in=device_ids).select_related('vrf', 'nat_inside')
+        vm_addresses = viewable_ips.filter(vminterface__virtual_machine_id__in=vm_ids).select_related('vrf')
         by_member = {}
         for ip in addresses.prefetch_related('assigned_object'):
             by_member.setdefault(('device', ip.assigned_object.device_id), []).append(ip)
@@ -277,17 +291,19 @@ class OTSystemMembersView(generic.ObjectView):
                 'object': member,
                 'internal': [ip for ip in ips if internal(ip)],
                 'plant': [ip for ip in ips if not internal(ip)],
-                'zones': sorted(resolver.zones_of(member), key=lambda zone: (zone.level_rank, zone.name)),
+                'zones': sorted(
+                    access.visible(resolver.zones_of(member)), key=lambda zone: (zone.level_rank, zone.name),
+                ),
                 'is_gateway': member.pk == instance.gateway_id and member._meta.model_name == 'device',
             })
         # 1:1 NAT: plant addresses whose "NAT (inside)" is one of the members' internal addresses.
         member_ips = [ip.pk for ips in by_member.values() for ip in ips]
-        nat = IPAddress.objects.filter(nat_inside_id__in=member_ips).select_related('nat_inside', 'vrf')
+        nat = viewable_ips.filter(nat_inside_id__in=member_ips).select_related('nat_inside', 'vrf')
         return {
             'rows': rows,
             'nat': nat,
-            'internal_prefixes': Prefix.objects.filter(vrf=instance.internal_network) if instance.internal_network_id
-            else Prefix.objects.none(),
+            'internal_prefixes': Prefix.objects.restrict(user, 'view').filter(vrf=instance.internal_network)
+            if instance.internal_network_id else Prefix.objects.none(),
         }
 
 
@@ -298,7 +314,7 @@ class OTSystemTopologyView(generic.ObjectView):
     tab = ViewTab(label=gettext_lazy('Topology'), weight=510)
 
     def get_extra_context(self, request, instance):
-        return {'topology': topology.system_topology(instance)}
+        return {'topology': topology.system_topology(instance, Access(request.user))}
 
 
 @register_model_view(OTSystem, 'flows', path='data-flows')
@@ -371,10 +387,10 @@ class InternalNetworkView(ConditionalLoginRequiredMixin, View):
         system = get_object_or_404(OTSystem.objects.restrict(request.user, 'view'), pk=pk)
         if not self._allowed(request, system):
             return HttpResponseForbidden()
-        zones = ZoneResolver().zones_of(system)
+        zones = Access(request.user).visible(ZoneResolver().zones_of(system))
         form = forms.InternalNetworkForm(initial={
             'vrf_name': f'{system.name}-internal',
-            'zone': next(iter(zones)).pk if len(zones) == 1 else None,
+            'zone': zones[0].pk if len(zones) == 1 else None,
         })
         return render(request, self.template_name, {'object': system, 'form': form})
 
@@ -417,10 +433,15 @@ class ZoneListView(IntroListView):
     intro = gettext_lazy(
         'A zone is networks with the same protection: one cell, the plant floor, the office, the internet.'
     )
-    queryset = Zone.objects.prefetch_related('prefixes', 'tags')
+    queryset = Zone.objects.prefetch_related('tags')
     filterset = filtersets.ZoneFilterSet
     filterset_form = forms.ZoneFilterForm
     table = tables.ZoneTable
+
+    def get_table(self, data, request, *args, **kwargs):
+        return super().get_table(
+            data.prefetch_related(_viewable('prefixes', Prefix, request.user)), request, *args, **kwargs,
+        )
 
 
 @register_model_view(Zone)
@@ -431,7 +452,9 @@ class ZoneView(generic.ObjectView):
         conduits = Conduit.objects.restrict(request.user, 'view').filter(zone_a=instance) | \
             Conduit.objects.restrict(request.user, 'view').filter(zone_b=instance)
         conduit_table = tables.ConduitTable(
-            with_flow_count(conduits).select_related('zone_a', 'zone_b'),
+            with_flow_count(conduits).select_related('zone_a', 'zone_b').prefetch_related(
+                _viewable('enforced_by', Device, request.user),
+            ),
             exclude=('pk',), orderable=False,
         )
         resolver = ZoneResolver()
@@ -524,11 +547,16 @@ class ConduitListView(IntroListView):
         'finds them.'
     )
     queryset = with_flow_count(
-        Conduit.objects.select_related('zone_a', 'zone_b').prefetch_related('enforced_by', 'tags'),
+        Conduit.objects.select_related('zone_a', 'zone_b').prefetch_related('tags'),
     )
     filterset = filtersets.ConduitFilterSet
     filterset_form = forms.ConduitFilterForm
     table = tables.ConduitTable
+
+    def get_table(self, data, request, *args, **kwargs):
+        return super().get_table(
+            data.prefetch_related(_viewable('enforced_by', Device, request.user)), request, *args, **kwargs,
+        )
 
 
 @register_model_view(Conduit)
@@ -542,7 +570,11 @@ class ConduitView(generic.ObjectView):
             flows.prefetch_related('source', 'target', 'via'), exclude=('pk',), orderable=False,
         )
         rows = [(instance, findings.CONDUIT_SKIPS_LEVEL, '')] if skips_level(instance) else []
-        return {'flow_table': flow_table, 'findings': findings.as_rows(rows)}
+        return {
+            'flow_table': flow_table,
+            'enforced_by': instance.enforced_by.restrict(request.user, 'view'),
+            'findings': findings.as_rows(rows),
+        }
 
 
 @register_model_view(Conduit, 'add', detail=False)
@@ -598,17 +630,19 @@ class DataFlowView(generic.ObjectView):
     queryset = DataFlow.objects.select_related('target_address')
 
     def get_extra_context(self, request, instance):
-        resolver = ZoneResolver()
+        resolver, access = ZoneResolver(), Access(request.user)
         source_zones, target_zones = resolver.flow_zones(instance)
         route = resolver.route(instance)
         return {
-            'source_zones': sorted(source_zones, key=str),
-            'target_zones': sorted(target_zones, key=str),
+            'source_zones': sorted(access.visible(source_zones), key=str),
+            'target_zones': sorted(access.visible(target_zones), key=str),
             'route': route,
-            'steps': path_steps(route.legs(), instance.via),
-            'add_conduit_url': add_conduit_url(route, instance),
-            'findings': findings.as_rows([(instance, key, detail) for key, detail in findings.flow_findings(route)]),
-            'contacts': _contacts_by_role(instance),
+            'steps': visible_steps(path_steps(route.legs(), instance.via), access),
+            'add_conduit_url': add_conduit_url(route, instance, access),
+            'findings': findings.as_rows([
+                (instance, key, detail) for key, detail in findings.flow_findings(route, access.name)
+            ]),
+            'contacts': _contacts_by_role(instance, request.user),
         }
 
 
@@ -632,13 +666,27 @@ def path_steps(legs, via):
     return steps
 
 
-def add_conduit_url(route, flow):
+def visible_steps(steps, access):
+    """path_steps() with hidden zones and conduits marked, and the devices that enforce each conduit."""
+    shown = []
+    for step in steps:
+        if conduit := step.get('conduit'):
+            conduit = access.shown(conduit)
+            devices = [] if conduit is HIDDEN else access.visible(conduit.enforced_by.all())
+            step = {'conduit': conduit, 'devices': devices}
+        elif zone := step.get('zone'):
+            step = {'zone': access.shown(zone)}
+        shown.append(step)
+    return shown
+
+
+def add_conduit_url(route, flow, access):
     """A link to a new conduit for a flow with no route, the zones filled in where each end has one."""
     if not route.needed or route.suggestion is not None:
         return None
     params = {'return_url': flow.get_absolute_url()}
     source, target = route.waypoints[0], route.waypoints[-1]
-    if len(source) == 1 and len(target) == 1:
+    if len(source) == 1 and len(target) == 1 and len(access.visible([*source, *target])) == 2:
         params.update(zone_a=next(iter(source)).pk, zone_b=next(iter(target)).pk)
     return f"{reverse('plugins:netbox_ot:conduit_add')}?{urlencode(params)}"
 
@@ -791,13 +839,14 @@ class VirtualMachineAddToSystemView(AddToSystemView):
     model = VirtualMachine
 
 
-class SetZoneView(ConditionalLoginRequiredMixin, View):
+class SetZoneView(ConditionalLoginRequiredMixin, GetReturnURLMixin, View):
     """
     Set zone on many prefixes at once. Opened from the prefix list with its
     filters (so "filter, then set zone" zones a whole site or VLAN group),
     or from one prefix's page.
     """
     template_name = 'netbox_ot/set_zone.html'
+    default_return_url = 'ipam:prefix_list'
     #: More than this many prefixes is almost certainly an unfiltered list.
     limit = 1000
 
@@ -810,18 +859,19 @@ class SetZoneView(ConditionalLoginRequiredMixin, View):
         zones = {row.prefix_id: row.zone for row in ZonePrefix.objects.filter(
             prefix__in=prefixes[:self.limit],
         ).select_related('zone')}
-        rows = [(prefix, zones.get(prefix.pk)) for prefix in prefixes[:self.limit]]
+        access = Access(request.user)
+        rows = [(prefix, access.shown(zones.get(prefix.pk))) for prefix in prefixes[:self.limit]]
         return render(request, self.template_name, {
             'form': forms.SetZoneForm(initial={'zone': request.GET.get('zone')}),
             'rows': rows,
             'too_many': len(prefixes) > self.limit,
-            'return_url': request.GET.get('return_url') or reverse('ipam:prefix_list'),
+            'return_url': self.get_return_url(request),
         })
 
     def post(self, request):
         form = forms.SetZoneForm(request.POST)
         prefixes = Prefix.objects.restrict(request.user, 'view').filter(pk__in=request.POST.getlist('pk'))
-        return_url = request.POST.get('return_url') or reverse('ipam:prefix_list')
+        return_url = self.get_return_url(request)
         if not form.is_valid() or not prefixes.exists():
             messages.error(request, _('Choose at least one prefix.'))
             return redirect(return_url)
@@ -880,7 +930,7 @@ class LocationOTSystemsView(generic.ObjectChildrenView):
 
     def get_extra_context(self, request, instance):
         systems = list(_systems_at(instance).restrict(request.user, 'view'))
-        zone_map = topology.zone_map(systems)
+        zone_map = topology.zone_map(Access(request.user), systems)
         # Only the zones these systems are in, and the crossings of their own flows.
         zone_map['bands'] = [band for band in zone_map['bands'] if band.systems]
         zones = {band.zone.pk for band in zone_map['bands']}

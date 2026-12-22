@@ -2,6 +2,15 @@ import django.db.models.deletion
 from django.db import migrations, models
 
 
+def delete_flows(apps, schema_editor):
+    """
+    Undoing this migration brings back the old, required protocol column,
+    which can't be filled for existing data flows. Going back this far only
+    happens on uninstall, so delete them.
+    """
+    apps.get_model('netbox_ot', 'DataFlow').objects.using(schema_editor.connection.alias).all().delete()
+
+
 class Migration(migrations.Migration):
 
     dependencies = [
@@ -37,4 +46,6 @@ class Migration(migrations.Migration):
             name='protocol',
             field=models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name='data_flows', to='netbox_ot.protocol'),
         ),
+        # Last here, so first when undone.
+        migrations.RunPython(migrations.RunPython.noop, delete_flows),
     ]

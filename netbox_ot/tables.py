@@ -4,6 +4,7 @@ from django.utils.translation import gettext_lazy as _
 from netbox.tables import OrganizationalModelTable, PrimaryModelTable, columns
 from tenancy.tables import TenancyColumnsMixin
 
+from .access import HIDDEN, Access
 from .models import Conduit, DataFlow, OTSystem, Protocol, SystemKind, Zone
 
 # Each table shows four or five columns by default; the rest can be added
@@ -14,9 +15,20 @@ SOURCE = '{% if record.source %}{{ record.source|linkify }}{% else %}{{ record.s
 TARGET = '{% if record.target %}{{ record.target|linkify }}{% else %}{{ record.target_external }}{% endif %}'
 # The confirmed path, conduit by conduit; a deleted conduit shows as a dash.
 PATH = (
-    '{% for conduit in record.path_conduits %}{{ conduit|linkify|placeholder }}{% if not forloop.last %} › {% endif %}'
+    '{% for conduit in path %}{{ conduit|linkify|placeholder }}{% if not forloop.last %} › {% endif %}'
     '{% empty %}{{ ""|placeholder }}{% endfor %}'
 )
+
+
+class PathColumn(tables.TemplateColumn):
+    """A data flow's path, with the conduits the user may not view hidden."""
+
+    def __init__(self, **kwargs):
+        super().__init__(template_code=PATH, orderable=False, **kwargs)
+
+    def render(self, record, table, value, bound_column, **kwargs):
+        self.extra_context = {'path': table.visible_path(record)}
+        return super().render(record, table, value, bound_column, **kwargs)
 
 
 class SystemKindTable(OrganizationalModelTable):
@@ -124,7 +136,7 @@ class DataFlowTable(PrimaryModelTable):
     purpose = columns.ChoiceFieldColumn(verbose_name=_('Purpose'))
     needed_for_production = columns.BooleanColumn(verbose_name=_('Needed'))
     via = tables.Column(linkify=True, orderable=False, verbose_name=_('Via'))
-    path = tables.TemplateColumn(template_code=PATH, orderable=False, verbose_name=_('Path'))
+    path = PathColumn(verbose_name=_('Path'))
     status = columns.ChoiceFieldColumn(verbose_name=_('Status'))
     access_method = columns.ChoiceFieldColumn(verbose_name=_('Access method'))
     access_enabled = columns.ChoiceFieldColumn(verbose_name=_('Access enabled'))
@@ -138,6 +150,18 @@ class DataFlowTable(PrimaryModelTable):
             'created', 'last_updated',
         )
         default_columns = ('pk', 'id', 'source', 'target', 'protocol', 'ports', 'purpose', 'path')
+
+    # Set per request; an export renders without a template context.
+    access = None
+
+    def configure(self, request):
+        self.access = Access(request.user)
+        super().configure(request)
+
+    def visible_path(self, flow):
+        if self.access is None and (request := getattr(self, 'context', {}).get('request')):
+            self.access = Access(request.user)
+        return self.access.path(flow) if self.access else [HIDDEN for _conduit in flow.path]
 
 
 class RemoteAccessTable(DataFlowTable):

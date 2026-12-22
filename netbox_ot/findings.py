@@ -54,26 +54,29 @@ class Finding:
 
 # -- data flows ---------------------------------------------------------------
 
-def _zone_names(zones):
-    return ', '.join(sorted(str(zone) for zone in zones))
+def _zone_names(zones, name):
+    return ', '.join(sorted({name(zone) for zone in zones}))
 
 
-def _path_text(conduits):
-    return ' › '.join(str(conduit) for conduit in conduits)
+def _path_text(conduits, name):
+    return ' › '.join(name(conduit) for conduit in conduits)
 
 
-def flow_findings(route):
-    """(key, detail) for each finding of one flow's paths.Route."""
+def flow_findings(route, name=str):
+    """
+    (key, detail) for each finding of one flow's paths.Route. `name` gives the
+    text for a zone or conduit; Access.name leaves out what a user may not view.
+    """
     found = []
     if route.needed and not (route.is_confirmed and route.fits):
-        source, target = _zone_names(route.waypoints[0]), _zone_names(route.waypoints[-1])
+        source, target = _zone_names(route.waypoints[0], name), _zone_names(route.waypoints[-1], name)
         if route.is_confirmed:
             found.append((CONDUIT_MISMATCH, _('The confirmed path no longer leads from {source} to {target}.').format(
                 source=source, target=target,
             )))
         elif route.suggestion is not None:
             found.append((CONDUIT_MISMATCH, _('Suggested, not confirmed: {path}').format(
-                path=_path_text(route.suggestion),
+                path=_path_text(route.suggestion, name),
             )))
         else:
             found.append((FLOW_WITHOUT_CONDUIT, _('No conduits lead from {source} to {target}.').format(
@@ -81,15 +84,15 @@ def flow_findings(route):
             )))
     if dmz := passed_dmz(route.legs()):
         found.append((PASSES_DMZ, _('Through {zones} without stopping. Set Via to a proxy or jump host there.').format(
-            zones=_zone_names(set(dmz)),
+            zones=_zone_names(dmz, name),
         )))
     return found
 
 
-def check_flows(flows=None, resolver=None):
+def check_flows(flows=None, resolver=None, name=str):
     """
     (flow, key, detail) for every flow finding. `flows` defaults to all
-    flows that are not retired.
+    flows that are not retired. `name` as in flow_findings().
     """
     if flows is None:
         flows = DataFlow.objects.exclude(status=FlowStatusChoices.RETIRED)
@@ -97,7 +100,7 @@ def check_flows(flows=None, resolver=None):
     resolver = resolver or ZoneResolver()
     resolver.prime_flows(flows)
     for flow in flows:
-        for key, detail in flow_findings(resolver.route(flow)):
+        for key, detail in flow_findings(resolver.route(flow), name):
             yield flow, key, detail
 
 
@@ -212,13 +215,13 @@ def as_rows(rows):
     return [OpenFinding(key, obj, detail) for obj, key, detail in rows]
 
 
-def all_findings(keys=None):
-    """Every finding of the given keys (default: all), as OpenFinding rows."""
+def all_findings(keys=None, name=str):
+    """Every finding of the given keys (default: all), as OpenFinding rows. `name` as in flow_findings()."""
     wanted = [finding for finding in FINDINGS if keys is None or finding.key in keys]
     rows = []
     # All flow findings come from one pass over the flows.
     if any(finding.model is DataFlow for finding in wanted):
-        rows.extend(row for row in check_flows() if keys is None or row[1] in keys)
+        rows.extend(row for row in check_flows(name=name) if keys is None or row[1] in keys)
     for finding in wanted:
         if finding.model is not DataFlow:
             rows.extend((obj, finding.key, detail) for obj, detail in finding.find())

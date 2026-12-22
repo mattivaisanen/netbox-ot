@@ -86,7 +86,7 @@
               <td>{{ row.flow|linkify }}</td>
               <td>{{ row.source_zones|join:", " }}</td>
               <td>{{ row.target_zones|join:", " }}</td>
-              <td>{% for conduit in row.flow.path_conduits %}{{ conduit|linkify|placeholder }}{% if not forloop.last %} › {% endif %}{% empty %}{{ ''|placeholder }}{% endfor %}</td>
+              <td>{% for conduit in row.path %}{{ conduit|linkify|placeholder }}{% if not forloop.last %} › {% endif %}{% empty %}{{ ''|placeholder }}{% endfor %}</td>
               <td>
                 {% if row.finding %}<span class="badge text-bg-red">{{ row.finding }}</span>{% endif %}
               </td>

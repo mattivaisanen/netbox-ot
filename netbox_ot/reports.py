@@ -26,6 +26,7 @@ from tenancy.models import ContactAssignment
 from utilities.views import ConditionalLoginRequiredMixin
 
 from . import findings, forms, public, settings, topology
+from .access import Access
 from .choices import FlowStatusChoices, PurposeChoices
 from .filtersets import flows_at_systems_q
 from .models import Conduit, DataFlow, OTSystem, Zone
@@ -66,17 +67,9 @@ def csv_response(filename, header, rows):
     return response
 
 
-def visible(rows, user):
-    """Findings whose object the user may view."""
-    allowed = defaultdict(set)
-    for model in {type(row.object) for row in rows}:
-        allowed[model] = set(model.objects.restrict(user, 'view').values_list('pk', flat=True))
-    return [row for row in rows if row.object.pk in allowed[type(row.object)]]
-
-
-def path_text(flow):
-    """A flow's confirmed path as text, for CSV files."""
-    return ' › '.join(str(conduit or '?') for conduit in flow.path_conduits)
+def path_text(path):
+    """A flow's path (Access.path()) as text, for CSV files."""
+    return ' › '.join(str(conduit or '?') for conduit in path)
 
 
 #
@@ -88,11 +81,11 @@ def system_of_end(obj):
     return obj if isinstance(obj, OTSystem) else public.system_of(obj)
 
 
-def remote_access_rows(flows):
-    """Each remote access flow with the system it reaches and its users (contacts)."""
+def remote_access_rows(flows, access):
+    """Each remote access flow with the system it reaches, its path and its users (contacts)."""
     flows = list(flows.prefetch_related('source', 'target'))
     users = defaultdict(list)
-    assignments = ContactAssignment.objects.filter(
+    assignments = ContactAssignment.objects.restrict(access.user, 'view').filter(
         object_type=ContentType.objects.get_for_model(DataFlow), object_id__in=[flow.pk for flow in flows],
     )
     for assignment in assignments.select_related('contact', 'role'):
@@ -100,7 +93,8 @@ def remote_access_rows(flows):
     return [
         {
             'flow': flow,
-            'system': system_of_end(flow.target) or system_of_end(flow.source),
+            'system': access.shown(system_of_end(flow.target) or system_of_end(flow.source)),
+            'path': access.path(flow),
             'contacts': users[flow.pk],
         }
         for flow in flows
@@ -114,12 +108,12 @@ class RemoteAccessReportView(ReportView):
 
     def get_context(self, request):
         flows = DataFlow.objects.restrict(request.user, 'view').filter(purpose=PurposeChoices.REMOTE_ACCESS)
-        return {'rows': remote_access_rows(flows)}
+        return {'rows': remote_access_rows(flows, Access(request.user))}
 
     def csv_rows(self, request, context):
         return 'ot-remote-access.csv', ['Data flow', 'System', 'Method', 'Enabled', 'Path', 'Users'], [
             [row['flow'], row['system'] or '', row['flow'].get_access_method_display(),
-             row['flow'].get_access_enabled_display(), path_text(row['flow']),
+             row['flow'].get_access_enabled_display(), path_text(row['path']),
              ', '.join(f'{c.contact} ({c.role})' for c in row['contacts'])]
             for row in context['rows']
         ]
@@ -137,7 +131,8 @@ class FindingsView(ReportView):
     def get_context(self, request):
         form = forms.FindingFilterForm(request.GET)
         wanted = form.cleaned_data if form.is_valid() else {}
-        rows = visible(findings.all_findings(), request.user)
+        access = Access(request.user)
+        rows = access.visible_rows(findings.all_findings(name=access.name))
         if any(wanted.get(name) for name in ('site', 'zone', 'system')):
             resolver = ZoneResolver()
             rows = [row for row in rows if in_scope(row.object, wanted, resolver)]
@@ -184,10 +179,12 @@ class TopologyView(ReportView):
     permissions = ('netbox_ot.view_otsystem', 'netbox_ot.view_zone', 'netbox_ot.view_dataflow')
 
     def get_context(self, request):
-        resolver = ZoneResolver()
+        resolver, access = ZoneResolver(), Access(request.user)
         systems = OTSystem.objects.restrict(request.user, 'view').select_related('location')
-        location = Location.objects.filter(pk=request.GET.get('location_id') or None).first()
-        zone = Zone.objects.filter(pk=request.GET.get('zone_id') or None).first()
+        locations = Location.objects.restrict(request.user, 'view')
+        zones = Zone.objects.restrict(request.user, 'view')
+        location = locations.filter(pk=request.GET.get('location_id') or None).first()
+        zone = zones.filter(pk=request.GET.get('zone_id') or None).first()
         if location:
             systems = systems.filter(location__in=location.get_descendants(include_self=True))
         systems = list(systems)
@@ -196,14 +193,14 @@ class TopologyView(ReportView):
             systems = [system for system in systems if zone in resolver.system_zones(system.pk)]
         shown = request.GET.get('system')
         return {
-            'zone_map': topology.zone_map(resolver=resolver),
+            'zone_map': topology.zone_map(access, resolver=resolver),
             'systems': systems,
             'open_system': next((s for s in systems if str(s.pk) == shown), None),
             'open_topology': next((
-                topology.system_topology(s, resolver) for s in systems if str(s.pk) == shown
+                topology.system_topology(s, access, resolver) for s in systems if str(s.pk) == shown
             ), None),
-            'locations': Location.objects.restrict(request.user, 'view').filter(ot_systems__isnull=False).distinct(),
-            'zones': Zone.objects.restrict(request.user, 'view'),
+            'locations': locations.filter(ot_systems__isnull=False).distinct(),
+            'zones': zones,
             'location': location,
             'zone': zone,
         }
@@ -240,7 +237,7 @@ class AuditView(ReportView):
         if not context['scope']:
             return context
 
-        resolver = ZoneResolver()
+        resolver, access = ZoneResolver(), Access(request.user)
         systems = list(OTSystem.objects.restrict(request.user, 'view').select_related('site', 'location'))
         resolver.prime_systems(system.pk for system in systems)
         if site:
@@ -253,12 +250,14 @@ class AuditView(ReportView):
             scope_zones = {zone}
 
         owners = {
-            assignment.object_id: assignment.contact for assignment in ContactAssignment.objects.filter(
+            assignment.object_id: assignment.contact for assignment in ContactAssignment.objects.restrict(
+                request.user, 'view',
+            ).filter(
                 object_type=ContentType.objects.get_for_model(OTSystem), role__slug=settings.get('owner_role'),
                 object_id__in=[system.pk for system in systems],
             ).select_related('contact')
         }
-        zone_map = topology.zone_map(systems, resolver)
+        zone_map = topology.zone_map(access, systems, resolver)
         zone_map['bands'] = [band for band in zone_map['bands'] if band.zone in scope_zones]
 
         # Flows crossing zones, at least one end in scope, with their conduit and finding.
@@ -275,7 +274,9 @@ class AuditView(ReportView):
                 continue
             key = next((k for pk, k in flagged if pk == flow.pk), None)
             crossing_rows.append({
-                'flow': flow, 'source_zones': sorted(source, key=str), 'target_zones': sorted(target, key=str),
+                'flow': flow, 'path': access.path(flow),
+                'source_zones': sorted(access.visible(source), key=str),
+                'target_zones': sorted(access.visible(target), key=str),
                 'finding': findings.label(key) if key else '',
             })
 
@@ -284,7 +285,7 @@ class AuditView(ReportView):
         ) if systems else DataFlow.objects.none()
         system_ids = {system.pk for system in systems}
         gaps = [
-            row for row in visible(findings.all_findings(), request.user)
+            row for row in access.visible_rows(findings.all_findings(name=access.name))
             if (isinstance(row.object, OTSystem) and row.object.pk in system_ids)
             or (isinstance(row.object, DataFlow) and any(r['flow'].pk == row.object.pk for r in crossing_rows))
         ]
@@ -294,7 +295,7 @@ class AuditView(ReportView):
             'zone_map': zone_map,
             'systems': [{'system': system, 'owner': owners.get(system.pk)} for system in systems],
             'crossings': crossing_rows,
-            'remote_access': remote_access_rows(accesses),
+            'remote_access': remote_access_rows(accesses, access),
             'gaps': gaps,
         })
         return context
@@ -317,7 +318,7 @@ class AuditView(ReportView):
             ]),
             'zone_crossings.csv': (['Flow', 'From zones', 'To zones', 'Path', 'Finding'], [
                 [row['flow'], ', '.join(map(str, row['source_zones'])), ', '.join(map(str, row['target_zones'])),
-                 path_text(row['flow']), row['finding']]
+                 path_text(row['path']), row['finding']]
                 for row in context['crossings']
             ]),
             'remote_access.csv': (['Data flow', 'System', 'Method', 'Enabled', 'Users'], [
