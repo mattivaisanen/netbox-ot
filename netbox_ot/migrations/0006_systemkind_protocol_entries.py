@@ -2,7 +2,7 @@ from django.db import migrations
 from django.utils.text import slugify
 
 # The lists the plugin starts with. They are ordinary entries afterwards:
-# rename, add or delete them under OT > Setup.
+# rename, add or delete them under OT > Lists.
 KINDS = (
     ('production_machine', 'Production machine'),
     ('material_handling', 'Material handling'),

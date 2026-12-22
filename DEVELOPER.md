@@ -38,7 +38,7 @@ How the plugin is put together, and why.
 | `template_content.py` | Cards and buttons on device, VM, prefix, prefix list, VRF and location pages. |
 | `views.py` | Model views, the system tabs, Create internal network, the Data flows tab on devices and VMs, Add to OT system, Set zone, Confirm path and the location tab. |
 | `forms.py`, `filtersets.py`, `tables.py`, `urls.py`, `navigation.py`, `search.py`, `api/` | Standard NetBox UI and REST API. |
-| `settings.py`, `choices.py` | Settings access and contact roles; choice sets (several extendable through `FIELD_CHOICES`). |
+| `settings.py`, `choices.py` | Settings access, the settings check and contact roles; choice sets (several extendable through `FIELD_CHOICES`). |
 | `management/commands/prepare_ot_uninstall.py` | Clears NetBox rows pointing at the plugin's objects before removal. |
 
 ## Zones
@@ -133,10 +133,13 @@ python manage.py test netbox_ot --keepdb
 
 `tests/utils.Plant` builds a small plant: two zones, a server, and a
 machine with a PLC on its own VRF and a gateway on the cell network.
-Every behaviour change gets a test; CI runs the suite on the oldest
-supported NetBox.
+Every behaviour change gets a test. Pull requests run the suite on the
+newest supported NetBox; a manual run also covers the oldest.
 
 ## Releases
 
 Keep `version` in `pyproject.toml` and `NetBoxOTConfig.version` the same.
-Move `## Unreleased` in `CHANGELOG.md` to `## X.Y.Z (YYYY-MM-DD)`.
+Move `## Unreleased` in `CHANGELOG.md` to `## X.Y.Z (YYYY-MM-DD)`, and
+update the tag in the installation commands. After the merge, run the Test
+workflow by hand, then tag the commit `vX.Y.Z` and publish a release with
+that changelog entry.

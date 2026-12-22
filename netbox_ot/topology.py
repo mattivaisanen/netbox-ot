@@ -81,7 +81,7 @@ def system_flows(system):
     """Flows that start or end at the system or one of its members, not retired."""
     return DataFlow.objects.filter(flows_at_systems_q([system])).exclude(
         status=FlowStatusChoices.RETIRED,
-    ).select_related('target_address').prefetch_related('source', 'target', 'via')
+    ).select_related('target_address', 'protocol').prefetch_related('source', 'target', 'via')
 
 
 def system_topology(system, access, resolver=None):

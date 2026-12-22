@@ -2,6 +2,7 @@
 from django.test import TestCase
 from django.urls import reverse
 
+from ipam.models import VRF
 from tenancy.models import Contact, ContactAssignment, ContactRole
 
 from ..models import Conduit, OTSystem, Zone
@@ -84,3 +85,17 @@ class AccessTests(TestCase):
         self.assertRedirects(response, prefixes)
         response = self.client.post(url, {**data, 'return_url': f'{prefixes}?q=10.'})
         self.assertRedirects(response, f'{prefixes}?q=10.')
+
+    def test_new_objects_must_fit_the_permission(self):
+        user = make_user('limited', 'netbox_ot.view_otsystem', 'netbox_ot.change_otsystem', 'ipam.add_prefix')
+        grant(user, 'ipam.add_vrf', constraints={'name__startswith': 'OT-'})
+        self.client.force_login(user)
+        url = reverse('plugins:netbox_ot:otsystem_internal_network', kwargs={'pk': self.plant.machine.pk})
+        for name, created in (('Office', False), ('OT-M1', True)):
+            self.client.post(url, {'vrf_name': name, 'prefix': '192.168.10.0/24'})
+            self.assertEqual(VRF.objects.filter(name=name).exists(), created)
+
+    def test_edit_link_asks_for_permission_first(self):
+        access = flow(None, self.plant.gateway, source_external='Vendor', purpose='remote_access')
+        url = reverse('plugins:netbox_ot:dataflow_edit', kwargs={'pk': access.pk})
+        self.assertIn('/login/', self.client.get(url).url)

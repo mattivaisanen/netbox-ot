@@ -24,7 +24,7 @@ from ..choices import (
     VendorSupportChoices,
     ZoneLevelChoices,
 )
-from ..models import Conduit, DataFlow, OTSystem, Protocol, SystemKind, Zone, flow_end_q, flow_via_q
+from ..models import Conduit, DataFlow, OTSystem, Protocol, SystemKind, Zone, ZonePrefix, flow_end_q, flow_via_q
 
 
 class SystemKindSerializer(NetBoxModelSerializer):
@@ -78,6 +78,9 @@ class OTSystemSerializer(NetBoxModelSerializer):
 
     def validate(self, data):
         data = super().validate(data)
+        # A nested object is only looked up, not written.
+        if self.nested:
+            return data
         for field, through_field in (('devices', 'device'), ('virtual_machines', 'virtual_machine')):
             through = getattr(OTSystem, field).through.objects.filter(**{f'{through_field}__in': data.get(field, [])})
             if self.instance is not None:
@@ -100,6 +103,18 @@ class ZoneSerializer(NetBoxModelSerializer):
             'description', 'owner', 'comments', 'tags', 'custom_fields', 'created', 'last_updated',
         )
         brief_fields = ('id', 'url', 'display', 'name', 'description')
+
+    def validate(self, data):
+        data = super().validate(data)
+        # A nested object is only looked up, not written.
+        if self.nested:
+            return data
+        taken = ZonePrefix.objects.filter(prefix__in=data.get('prefixes', []))
+        if self.instance is not None:
+            taken = taken.exclude(zone=self.instance)
+        if taken.exists():
+            raise serializers.ValidationError({'prefixes': 'Already in another zone.'})
+        return data
 
 
 class ConduitSerializer(NetBoxModelSerializer):

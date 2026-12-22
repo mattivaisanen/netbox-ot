@@ -337,17 +337,30 @@ class Conduit(LogsLinks, PrimaryModel):
         super().clean()
         if self.zone_a_id and self.zone_a_id == self.zone_b_id:
             raise ValidationError({'zone_b': _('A conduit joins two different zones.')})
+        self._fill_name()
+
+    def save(self, *args, **kwargs):
+        # The REST API cleans a copy, so what clean() filled in would be lost.
+        self._fill_name()
+        super().save(*args, **kwargs)
+
+    def _fill_name(self):
         if not self.name and self.zone_a_id and self.zone_b_id:
             self.name = self._free_name(f'{self.zone_a} ↔ {self.zone_b}')
 
     def _free_name(self, name):
-        """`name`, or `name 2`, `name 3`... when another conduit has it (two firewalls between the same zones)."""
-        taken = set(Conduit.objects.exclude(pk=self.pk).filter(name__startswith=name).values_list('name', flat=True))
-        candidate, number = name, 1
-        while candidate in taken:
+        """
+        `name`, or `name 2`, `name 3`... when another conduit has it (two
+        firewalls between the same zones). Cut to fit the field, number included.
+        """
+        length = self._meta.get_field('name').max_length
+        others = Conduit.objects.exclude(pk=self.pk)
+        candidate, number = name[:length], 1
+        while others.filter(name=candidate).exists():
             number += 1
-            candidate = f'{name} {number}'
-        return candidate[:100]
+            suffix = f' {number}'
+            candidate = f'{name[:length - len(suffix)]}{suffix}'
+        return candidate
 
     @property
     def zone_ids(self):
@@ -450,9 +463,10 @@ class DataFlow(ContactsMixin, PrimaryModel):
         help_text=_('How remote access is requested and switched on. Markdown.'),
     )
 
+    # source, target and via by their own names: NetBox turns them into what the form reads.
     clone_fields = (
-        'source_type', 'source_id', 'source_external', 'target_type', 'target_external', 'protocol', 'direction',
-        'purpose', 'needed_for_production', 'via_type', 'via_id', 'status', 'access_method', 'access_enabled',
+        'source', 'source_external', 'target', 'target_external', 'protocol', 'direction', 'purpose',
+        'needed_for_production', 'via', 'status', 'access_method', 'access_enabled',
     )
 
     class Meta:
@@ -483,7 +497,15 @@ class DataFlow(ContactsMixin, PrimaryModel):
             raise ValidationError(errors)
         if self.source_type_id and self.source_type_id == self.target_type_id and self.source_id == self.target_id:
             raise ValidationError(_('Source and target must be different.'))
-        # No ports given: use the protocol's usual ones (OPC UA 4840, Modbus TCP 502, ...).
+        self._fill_ports()
+
+    def save(self, *args, **kwargs):
+        # The REST API cleans a copy, so what clean() filled in would be lost.
+        self._fill_ports()
+        super().save(*args, **kwargs)
+
+    def _fill_ports(self):
+        """No ports given: use the protocol's usual ones (OPC UA 4840, Modbus TCP 502, ...)."""
         if not self.ports and self.protocol_id and self.protocol.default_ports:
             self.ports = list(self.protocol.default_ports)
 
@@ -503,14 +525,6 @@ class DataFlow(ContactsMixin, PrimaryModel):
     @property
     def target_label(self):
         return str(self.target) if self.target_type_id else self.target_external or '?'
-
-    @property
-    def path_conduits(self):
-        """The conduits of the path in order; None stands for one that was deleted."""
-        if not self.path:
-            return []
-        found = Conduit.objects.select_related('zone_a', 'zone_b').in_bulk(self.path)
-        return [found.get(pk) for pk in self.path]
 
     def confirm_path(self, conduits, user):
         """Store `conduits` as the path a person (`user`) confirmed. An empty list clears it."""

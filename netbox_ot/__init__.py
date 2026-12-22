@@ -32,7 +32,8 @@ class NetBoxOTConfig(PluginConfig):
     def ready(self):
         super().ready()
 
-        from . import signals, views  # noqa: F401 (views registers the Location tab)
+        # settings registers the settings check, views the Location tab.
+        from . import settings, signals, views  # noqa: F401
         signals.connect(self)
 
 

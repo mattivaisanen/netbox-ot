@@ -14,6 +14,7 @@ from dcim.models import Device, Location
 from ipam.filtersets import PrefixFilterSet
 from ipam.models import VRF, IPAddress, Prefix
 from netbox.views import generic
+from utilities.exceptions import PermissionsViolation
 from utilities.views import ConditionalLoginRequiredMixin, GetReturnURLMixin, ViewTab, register_model_view
 from virtualization.models import VirtualMachine
 
@@ -41,6 +42,16 @@ class IntroListView(generic.ObjectListView):
 def _viewable(relation, model, user):
     """prefetch_related() argument for a many-to-many field, holding only what the user may view."""
     return Prefetch(relation, queryset=model.objects.restrict(user, 'view'))
+
+
+def _check_result(user, *checks):
+    """
+    Refuse a result outside the user's permission constraints, as NetBox's
+    own forms do. Takes (permission, object) pairs; call it after saving,
+    inside the transaction, so that everything is undone.
+    """
+    if not all(user.has_perm(permission, obj) for permission, obj in checks):
+        raise PermissionsViolation()
 
 
 def _contacts_by_role(obj, user):
@@ -184,7 +195,7 @@ class OTSystemView(generic.ObjectView):
         resolver, access = ZoneResolver(), Access(user)
         all_flows = DataFlow.objects.filter(flows_at_systems_q([instance]))
         flows = list(all_flows.exclude(status=FlowStatusChoices.RETIRED).select_related(
-            'target_address',
+            'target_address', 'protocol',
         ).prefetch_related('source', 'target', 'via'))
         resolver.prime_flows(flows)
         routes = {flow: resolver.route(flow) for flow in flows}
@@ -333,7 +344,7 @@ class OTSystemFlowsView(generic.ObjectChildrenView):
     def get_children(self, request, parent):
         return DataFlow.objects.restrict(request.user, 'view').filter(
             flows_at_systems_q([parent]),
-        ).select_related('target_address').prefetch_related('source', 'target', 'via', 'tags')
+        ).select_related('target_address', 'protocol').prefetch_related('source', 'target', 'via', 'tags')
 
     def get_extra_context(self, request, instance):
         return {'system_type': ContentType.objects.get_for_model(OTSystem)}
@@ -360,7 +371,7 @@ class OTSystemRemoteAccessView(generic.ObjectChildrenView):
 
     def get_children(self, request, parent):
         return remote_access_flows([parent]).restrict(request.user, 'view').select_related(
-            'target_address',
+            'target_address', 'protocol',
         ).prefetch_related('source', 'target', 'via', 'tags')
 
     def get_extra_context(self, request, instance):
@@ -405,13 +416,24 @@ class InternalNetworkView(ConditionalLoginRequiredMixin, View):
         if zone and not request.user.has_perm('netbox_ot.change_zone', zone):
             form.add_error('zone', _('You may not change this zone.'))
             return render(request, self.template_name, {'object': system, 'form': form})
+        try:
+            vrf, prefix = self._create(request.user, system, zone, form.cleaned_data)
+        except PermissionsViolation:
+            form.add_error(None, _('Your permissions do not allow a VRF or prefix like this.'))
+            return render(request, self.template_name, {'object': system, 'form': form})
+        messages.success(request, _('Created VRF {vrf} with prefix {prefix}.').format(vrf=vrf, prefix=prefix))
+        return redirect(system.get_absolute_url())
+
+    @staticmethod
+    def _create(user, system, zone, data):
+        """Make the VRF and prefix and link them; returns both."""
         with transaction.atomic():
-            vrf = VRF(name=form.cleaned_data['vrf_name'], description=_('Internal network of {system}').format(
+            vrf = VRF(name=data['vrf_name'], description=_('Internal network of {system}').format(
                 system=system.name,
             ))
             vrf.full_clean()
             vrf.save()
-            prefix = Prefix(prefix=form.cleaned_data['prefix'], vrf=vrf, scope=system.location or system.site)
+            prefix = Prefix(prefix=data['prefix'], vrf=vrf, scope=system.location or system.site)
             prefix.full_clean()
             prefix.save()
             if zone:
@@ -420,8 +442,11 @@ class InternalNetworkView(ConditionalLoginRequiredMixin, View):
             system.snapshot()
             system.internal_network = vrf
             system.save()
-        messages.success(request, _('Created VRF {vrf} with prefix {prefix}.').format(vrf=vrf, prefix=prefix))
-        return redirect(system.get_absolute_url())
+            _check_result(
+                user, ('ipam.add_vrf', vrf), ('ipam.add_prefix', prefix), ('netbox_ot.change_otsystem', system),
+                *([('netbox_ot.change_zone', zone)] if zone else []),
+            )
+        return vrf, prefix
 
 
 #
@@ -491,15 +516,22 @@ class StarterZonesView(ConditionalLoginRequiredMixin, View):
     def post(self, request):
         if not request.user.has_perm('netbox_ot.add_zone'):
             return HttpResponseForbidden()
-        created = 0
-        with transaction.atomic():
-            for name, level in self.ZONES:
-                if not Zone.objects.filter(name=str(name)).exists():
-                    zone = Zone(name=str(name), level=level)
-                    zone.full_clean()
-                    zone.save()
-                    created += 1
-        messages.success(request, _('Created {count} zones. Rename or delete them as you like.').format(count=created))
+        created = []
+        try:
+            with transaction.atomic():
+                for name, level in self.ZONES:
+                    if not Zone.objects.filter(name=str(name)).exists():
+                        zone = Zone(name=str(name), level=level)
+                        zone.full_clean()
+                        zone.save()
+                        created.append(zone)
+                _check_result(request.user, *(('netbox_ot.add_zone', zone) for zone in created))
+        except PermissionsViolation:
+            messages.error(request, _('Your permissions do not allow all of the starter zones.'))
+            return redirect('plugins:netbox_ot:zone_list')
+        messages.success(
+            request, _('Created {count} zones. Rename or delete them as you like.').format(count=len(created)),
+        )
         return redirect('plugins:netbox_ot:zone_list')
 
 
@@ -627,7 +659,7 @@ class DataFlowListView(IntroListView):
 
 @register_model_view(DataFlow)
 class DataFlowView(generic.ObjectView):
-    queryset = DataFlow.objects.select_related('target_address')
+    queryset = DataFlow.objects.select_related('target_address', 'protocol')
 
     def get_extra_context(self, request, instance):
         resolver, access = ZoneResolver(), Access(request.user)
@@ -700,9 +732,15 @@ class DataFlowConfirmPathView(ConditionalLoginRequiredMixin, View):
         if route.suggestion is None:
             messages.error(request, _('No conduits lead to the target, so there is no path to confirm.'))
             return redirect(flow.get_absolute_url())
-        flow.snapshot()
-        flow.confirm_path(route.suggestion, request.user)
-        flow.save()
+        try:
+            with transaction.atomic():
+                flow.snapshot()
+                flow.confirm_path(route.suggestion, request.user)
+                flow.save()
+                _check_result(request.user, ('netbox_ot.change_dataflow', flow))
+        except PermissionsViolation:
+            messages.error(request, _('Your permissions do not allow this change.'))
+            return redirect(flow.get_absolute_url())
         messages.success(request, _('Path confirmed.'))
         return redirect(flow.get_absolute_url())
 
@@ -713,12 +751,18 @@ class DataFlowEditView(generic.ObjectEditView):
     queryset = DataFlow.objects.all()
     form = forms.DataFlowForm
 
-    def dispatch(self, request, *args, **kwargs):
-        # Remote access has its own form; send its Edit button there.
-        if DataFlow.objects.filter(pk=kwargs.get('pk'), purpose=PurposeChoices.REMOTE_ACCESS).exists():
-            url = reverse('plugins:netbox_ot:dataflow_edit_remote_access', kwargs={'pk': kwargs['pk']})
+    def _own_form(self, request, pk=None, **kwargs):
+        """Remote access has its own form; send its Edit button there. Only for flows the user may change."""
+        if pk and self.queryset.filter(pk=pk, purpose=PurposeChoices.REMOTE_ACCESS).exists():
+            url = reverse('plugins:netbox_ot:dataflow_edit_remote_access', kwargs={'pk': pk})
             return redirect(f"{url}?{request.GET.urlencode()}" if request.GET else url)
-        return super().dispatch(request, *args, **kwargs)
+        return None
+
+    def get(self, request, *args, **kwargs):
+        return self._own_form(request, **kwargs) or super().get(request, *args, **kwargs)
+
+    def post(self, request, *args, **kwargs):
+        return self._own_form(request, **kwargs) or super().post(request, *args, **kwargs)
 
 
 @register_model_view(DataFlow, 'add_remote_access', path='add-remote-access', detail=False)
@@ -870,7 +914,8 @@ class SetZoneView(ConditionalLoginRequiredMixin, GetReturnURLMixin, View):
 
     def post(self, request):
         form = forms.SetZoneForm(request.POST)
-        prefixes = Prefix.objects.restrict(request.user, 'view').filter(pk__in=request.POST.getlist('pk'))
+        ids = [value for value in request.POST.getlist('pk') if value.isdecimal()]
+        prefixes = Prefix.objects.restrict(request.user, 'view').filter(pk__in=ids)
         return_url = self.get_return_url(request)
         if not form.is_valid() or not prefixes.exists():
             messages.error(request, _('Choose at least one prefix.'))
