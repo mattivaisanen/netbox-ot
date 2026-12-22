@@ -15,6 +15,9 @@ PLUGINS_CONFIG = {
 | `create_contact_roles` | bool | `True` | After `migrate`, add the contact roles System owner, Technical responsible, Production responsible, Vendor support and Remote user. A role whose slug or name already exists is left as it is. |
 | `owner_role` | str | `system-owner` | Slug of the contact role that answers for a system. A system without a contact in this role is shown as the finding No system owner. |
 
+NetBox's `manage.py` commands, such as `migrate`, warn when a setting has a
+wrong value.
+
 ## Your own words
 
 **System kinds** and **protocols** are lists you edit in the web UI under

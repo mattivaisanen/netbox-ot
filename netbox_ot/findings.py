@@ -96,7 +96,7 @@ def check_flows(flows=None, resolver=None, name=str):
     """
     if flows is None:
         flows = DataFlow.objects.exclude(status=FlowStatusChoices.RETIRED)
-    flows = list(flows.select_related('target_address').prefetch_related('source', 'target', 'via'))
+    flows = list(flows.select_related('target_address', 'protocol').prefetch_related('source', 'target', 'via'))
     resolver = resolver or ZoneResolver()
     resolver.prime_flows(flows)
     for flow in flows:

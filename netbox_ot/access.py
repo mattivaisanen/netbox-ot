@@ -29,6 +29,7 @@ class Access:
         # Per model: the IDs asked about so far, and those the user may view.
         self._checked = defaultdict(set)
         self._viewable = defaultdict(set)
+        self._conduits = None
 
     def _check(self, model, ids):
         """Find out which of `ids` the user may view, unless that is known already."""
@@ -69,4 +70,6 @@ class Access:
 
     def path(self, flow):
         """A flow's stored path for display: conduits, HIDDEN, and None for a deleted conduit."""
-        return [self.shown(conduit) for conduit in flow.path_conduits]
+        if self._conduits is None and flow.path:
+            self._conduits = Conduit.objects.in_bulk()
+        return [self.shown(self._conduits.get(pk)) for pk in flow.path]

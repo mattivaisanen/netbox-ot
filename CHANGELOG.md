@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.0 (2026-12-22)
 
 New:
 
@@ -64,6 +64,13 @@ Changed:
   flows and contacts the user has no permission to view. Users with limited
   permissions may see less than before; see
   [Permissions](docs/installation.md#permissions).
+- **Create internal network**, **Create starter zones** and **Confirm
+  path** follow the constraints set on a permission.
+- Text in CSV files that would start a formula in a spreadsheet gets a
+  leading `'`.
+- Python 3.12 or later is required, as in NetBox 4.7.
+- `migrate` and other `manage.py` commands warn about wrong values in the
+  plugin's settings.
 
 Fixed:
 
@@ -71,3 +78,12 @@ Fixed:
   prefixes or a conduit's firewalls is now in the change log.
 - `migrate netbox_ot zero` works when there are data flows.
 - **Set zone** returns only to pages of this NetBox.
+- Conduits and data flows made through the REST API get their automatic
+  name and default ports. An existing conduit without a name gets one.
+- The REST API answers with a message when a prefix is already in another
+  zone.
+- **Clone** on a data flow keeps its source, target and via.
+- Automatic conduit names work for zones with long names.
+- A filter in a report's address that is not a number is ignored instead of
+  giving a server error.
+- Lists and reports load faster when there are many data flows.

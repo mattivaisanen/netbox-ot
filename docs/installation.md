@@ -6,7 +6,7 @@
 
    ```bash
    source /opt/netbox/venv/bin/activate
-   pip install git+https://github.com/mattivaisanen/netbox-ot.git
+   pip install git+https://github.com/mattivaisanen/netbox-ot.git@v0.1.0
    ```
 
    To keep it across NetBox upgrades, add the same line to
@@ -58,7 +58,7 @@ its two ends, and a conduit its two zones.
 ## Upgrading
 
 ```bash
-pip install --upgrade --force-reinstall --no-deps git+https://github.com/mattivaisanen/netbox-ot.git
+pip install --upgrade git+https://github.com/mattivaisanen/netbox-ot.git@vX.Y.Z
 cd /opt/netbox/netbox && python manage.py migrate
 sudo systemctl restart netbox netbox-rq
 ```

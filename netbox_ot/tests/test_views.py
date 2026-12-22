@@ -1,6 +1,8 @@
 """Every page renders for a user who may see it."""
 from django.contrib.contenttypes.models import ContentType
+from django.db import connection
 from django.test import TestCase
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
 from dcim.models import Location
@@ -127,3 +129,40 @@ class PageTests(TestCase):
         url = reverse('plugins:netbox_ot:dataflow_add')
         response = self.assertPage(f'{url}?source_content_type={ct.pk}&source_object_id={self.plant.machine.pk}')
         self.assertContains(response, self.plant.machine.name)
+
+    def test_cloned_flow_keeps_its_ends(self):
+        self.access.via = self.plant.server
+        attrs = self.access.clone()
+        self.assertEqual(attrs['target_object_id'], self.plant.gateway.pk)
+        self.assertEqual(attrs['via_object_id'], self.plant.server.pk)
+
+    def test_csv_cells_open_as_text(self):
+        OTSystem.objects.create(name='=1+1', site=self.plant.site)
+        response = self.client.get(f"{reverse('plugins:netbox_ot:report_findings')}?export=csv")
+        self.assertContains(response, ",'=1+1,")
+
+    def test_filters_that_are_not_numbers_are_ignored(self):
+        self.assertPage(f"{reverse('plugins:netbox_ot:topology')}?location_id=x&zone_id=x")
+        self.assertPage(f"{reverse('plugins:netbox_ot:report_audit')}?site_id=x")
+        self.assertPage(f"{reverse('plugins:netbox_ot:prefix_set_zone')}?zone=x")
+
+    def test_queries_do_not_grow_with_the_number_of_flows(self):
+        def count(url):
+            with CaptureQueriesContext(connection) as queries:
+                self.assertPage(url)
+            return len(queries)
+
+        urls = [
+            reverse('plugins:netbox_ot:dataflow_list'), reverse('plugins:netbox_ot:report_remote_access'),
+            f"{reverse('plugins:netbox_ot:report_audit')}?site_id={self.plant.site.pk}",
+        ]
+        def add_flow():
+            flow(self.plant.server, self.plant.gateway, purpose='remote_access', path=[self.conduit.pk])
+
+        add_flow()
+        for url in urls:
+            count(url)  # fills NetBox's own caches
+        before = [count(url) for url in urls]
+        for _ in range(5):
+            add_flow()
+        self.assertEqual([count(url) for url in urls], before)

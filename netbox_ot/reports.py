@@ -21,15 +21,16 @@ from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 from django.views.generic import View
 
-from dcim.models import Location, Site
+from dcim.models import Device, Location, Site
 from tenancy.models import ContactAssignment
 from utilities.views import ConditionalLoginRequiredMixin
+from virtualization.models import VirtualMachine
 
-from . import findings, forms, public, settings, topology
+from . import findings, forms, settings, topology
 from .access import Access
 from .choices import FlowStatusChoices, PurposeChoices
 from .filtersets import flows_at_systems_q
-from .models import Conduit, DataFlow, OTSystem, Zone
+from .models import Conduit, DataFlow, OTSystem, SystemDevice, SystemVirtualMachine, Zone
 from .zones import ZoneResolver, crossing
 
 
@@ -58,12 +59,32 @@ class ReportView(ConditionalLoginRequiredMixin, View):
         return render(request, self.template_name, {'title': self.title, **context})
 
 
+#: A cell starting with one of these is run as a formula by spreadsheet programs.
+FORMULA_START = ('=', '+', '-', '@', '\t', '\r')
+
+
+def csv_safe(value):
+    """A CSV cell that opens as text: a leading ' before a character that would start a formula."""
+    value = str(value)
+    return f"'{value}" if value.startswith(FORMULA_START) else value
+
+
+def write_csv(file, header, rows):
+    writer = csv.writer(file)
+    writer.writerow(header)
+    writer.writerows([[csv_safe(value) for value in row] for row in rows])
+
+
+def chosen(request, name, queryset):
+    """The object of `queryset` picked with ?name=<id>, or None when it is empty, not a number or not there."""
+    value = request.GET.get(name, '')
+    return queryset.filter(pk=value).first() if value.isdecimal() else None
+
+
 def csv_response(filename, header, rows):
     response = HttpResponse(content_type='text/csv; charset=utf-8')
     response['Content-Disposition'] = f'attachment; filename="{filename}"'
-    writer = csv.writer(response)
-    writer.writerow(header)
-    writer.writerows(rows)
+    write_csv(response, header, rows)
     return response
 
 
@@ -76,14 +97,28 @@ def path_text(path):
 # Remote access
 #
 
-def system_of_end(obj):
-    """The OT system a data flow end is, or belongs to, or None."""
-    return obj if isinstance(obj, OTSystem) else public.system_of(obj)
+class SystemLookup:
+    """The OT system that each end of the given data flows is, or belongs to, with two queries for all of them."""
+
+    def __init__(self, flows):
+        ends = [end for flow in flows for end in (flow.source, flow.target)]
+        self._systems = {}
+        for model, through, field in (
+            (Device, SystemDevice, 'device_id'), (VirtualMachine, SystemVirtualMachine, 'virtual_machine_id'),
+        ):
+            ids = {end.pk for end in ends if isinstance(end, model)}
+            if ids:
+                for row in through.objects.filter(**{f'{field}__in': ids}).select_related('system'):
+                    self._systems[model, getattr(row, field)] = row.system
+
+    def of(self, end):
+        return end if isinstance(end, OTSystem) else self._systems.get((type(end), end.pk)) if end else None
 
 
 def remote_access_rows(flows, access):
     """Each remote access flow with the system it reaches, its path and its users (contacts)."""
-    flows = list(flows.prefetch_related('source', 'target'))
+    flows = list(flows.select_related('protocol').prefetch_related('source', 'target'))
+    systems = SystemLookup(flows)
     users = defaultdict(list)
     assignments = ContactAssignment.objects.restrict(access.user, 'view').filter(
         object_type=ContentType.objects.get_for_model(DataFlow), object_id__in=[flow.pk for flow in flows],
@@ -93,7 +128,7 @@ def remote_access_rows(flows, access):
     return [
         {
             'flow': flow,
-            'system': access.shown(system_of_end(flow.target) or system_of_end(flow.source)),
+            'system': access.shown(systems.of(flow.target) or systems.of(flow.source)),
             'path': access.path(flow),
             'contacts': users[flow.pk],
         }
@@ -135,7 +170,8 @@ class FindingsView(ReportView):
         rows = access.visible_rows(findings.all_findings(name=access.name))
         if any(wanted.get(name) for name in ('site', 'zone', 'system')):
             resolver = ZoneResolver()
-            rows = [row for row in rows if in_scope(row.object, wanted, resolver)]
+            lookup = SystemLookup([row.object for row in rows if isinstance(row.object, DataFlow)])
+            rows = [row for row in rows if in_scope(row.object, wanted, resolver, lookup)]
         groups = [
             (finding, [row for row in rows if row.key == finding.key]) for finding in findings.FINDINGS
         ]
@@ -148,12 +184,12 @@ class FindingsView(ReportView):
         ]
 
 
-def in_scope(obj, wanted, resolver):
+def in_scope(obj, wanted, resolver, lookup):
     """Is a finding's object in the chosen site, zone and system (each optional)?"""
     if isinstance(obj, OTSystem):
         systems, zones = {obj}, resolver.system_zones(obj.pk)
     elif isinstance(obj, DataFlow):
-        systems = {system for end in (obj.source, obj.target) if (system := system_of_end(end))}
+        systems = {system for end in (obj.source, obj.target) if (system := lookup.of(end))}
         source, target = resolver.flow_zones(obj)
         zones = source | target
     elif isinstance(obj, Conduit):
@@ -183,8 +219,8 @@ class TopologyView(ReportView):
         systems = OTSystem.objects.restrict(request.user, 'view').select_related('location')
         locations = Location.objects.restrict(request.user, 'view')
         zones = Zone.objects.restrict(request.user, 'view')
-        location = locations.filter(pk=request.GET.get('location_id') or None).first()
-        zone = zones.filter(pk=request.GET.get('zone_id') or None).first()
+        location = chosen(request, 'location_id', locations)
+        zone = chosen(request, 'zone_id', zones)
         if location:
             systems = systems.filter(location__in=location.get_descendants(include_self=True))
         systems = list(systems)
@@ -231,8 +267,8 @@ class AuditView(ReportView):
     def get_context(self, request):
         sites = Site.objects.restrict(request.user, 'view').filter(ot_systems__isnull=False).distinct()
         zones = Zone.objects.restrict(request.user, 'view')
-        site = sites.filter(pk=request.GET.get('site_id') or None).first()
-        zone = zones.filter(pk=request.GET.get('zone_id') or None).first()
+        site = chosen(request, 'site_id', sites)
+        zone = chosen(request, 'zone_id', zones)
         context = {'sites': sites, 'zones': zones, 'site': site, 'zone': zone, 'scope': site or zone}
         if not context['scope']:
             return context
@@ -262,7 +298,7 @@ class AuditView(ReportView):
 
         # Flows crossing zones, at least one end in scope, with their conduit and finding.
         flows = DataFlow.objects.restrict(request.user, 'view').exclude(status=FlowStatusChoices.RETIRED)
-        flows = list(flows.select_related('target_address').prefetch_related('source', 'target', 'via'))
+        flows = list(flows.select_related('target_address', 'protocol').prefetch_related('source', 'target', 'via'))
         resolver.prime_flows(flows)
         flagged = {(flow.pk, key) for flow, key, _detail in findings.check_flows(
             DataFlow.objects.filter(pk__in=[f.pk for f in flows]), resolver,
@@ -335,9 +371,7 @@ class AuditView(ReportView):
         with zipfile.ZipFile(buffer, 'w', zipfile.ZIP_DEFLATED) as archive:
             for name, (header, rows) in sections.items():
                 text = io.StringIO()
-                writer = csv.writer(text)
-                writer.writerow(header)
-                writer.writerows([[str(value) for value in row] for row in rows])
+                write_csv(text, header, rows)
                 archive.writestr(name, text.getvalue())
         stamp = context['made_at'].strftime('%Y-%m-%d')
         response = HttpResponse(buffer.getvalue(), content_type='application/zip')
