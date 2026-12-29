@@ -3,8 +3,11 @@
 <div class="card">
   <h2 class="card-header">{% trans "OT" %}</h2>
   <table class="table table-hover attr-table">
-    {% if system or add_to_system_url %}
-      <tr><th scope="row">{% trans "OT system" %}</th><td>{{ system|linkify|placeholder }}</td></tr>
+    {% if member_of or add_to_system_url %}
+      <tr>
+        <th scope="row">{% trans "OT system" %}</th>
+        <td>{% for item in member_of %}{{ item|linkify }}{% if not forloop.last %}, {% endif %}{% empty %}{{ ''|placeholder }}{% endfor %}</td>
+      </tr>
     {% endif %}
     {% if systems %}
       <tr>

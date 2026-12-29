@@ -1,0 +1,6 @@
+{% load i18n %}
+{% comment %}Takes the line off the page. Nothing changes in NetBox until the step is saved.{% endcomment %}
+<button type="button" class="btn btn-ghost-secondary btn-icon" title="{% trans "Remove" %}" aria-label="{% trans "Remove" %}"
+  hx-get="{{ url }}?remove" hx-include="closest tr" hx-target="closest tr" hx-swap="delete">
+  <i class="mdi mdi-close" aria-hidden="true"></i>
+</button>

@@ -16,7 +16,7 @@ from netbox.forms import (
     PrimaryModelForm,
     PrimaryModelImportForm,
 )
-from tenancy.forms import TenancyFilterForm, TenancyForm
+from tenancy.forms import TenancyFilterForm
 from utilities.forms import BOOLEAN_WITH_BLANK_CHOICES, add_blank_choice
 from utilities.forms.fields import (
     CommentField,
@@ -34,12 +34,12 @@ from utilities.forms.fields import (
 from utilities.forms.mixins import GenericObjectFormMixin
 from utilities.forms.rendering import FieldSet
 from utilities.forms.widgets import BulkEditNullBooleanSelect
-from virtualization.models import VirtualMachine
 
 from . import paths
 from .choices import (
     AccessEnabledChoices,
     AccessMethodChoices,
+    CarriedByChoices,
     CriticalityChoices,
     DirectionChoices,
     FlowStatusChoices,
@@ -69,14 +69,6 @@ def flow_via_types():
 def _current_user():
     request = current_request.get()
     return request.user if request is not None else None
-
-
-def _in_use_by_other(field, model_ids, through_queryset, system):
-    """Ids among model_ids that already belong to a system other than `system`."""
-    taken = through_queryset.filter(**{f'{field}__in': model_ids})
-    if system.pk:
-        taken = taken.exclude(system=system)
-    return taken
 
 
 #
@@ -125,108 +117,41 @@ class ProtocolForm(OrganizationalModelForm):
                     'of their own.'),
     )
 
-    fieldsets = (FieldSet('name', 'slug', 'default_ports', 'description', 'tags', name=_('Protocol')),)
+    fieldsets = (FieldSet('name', 'slug', 'carried_by', 'default_ports', 'description', 'tags', name=_('Protocol')),)
 
     class Meta:
         model = Protocol
-        fields = ('name', 'slug', 'default_ports', 'description', 'owner', 'comments', 'tags')
+        fields = ('name', 'slug', 'carried_by', 'default_ports', 'description', 'owner', 'comments', 'tags')
 
 
 class ProtocolBulkEditForm(OrganizationalModelBulkEditForm):
+    carried_by = forms.ChoiceField(label=_('Carried by'), choices=add_blank_choice(CarriedByChoices), required=False)
     description = forms.CharField(label=_('Description'), max_length=200, required=False)
 
     model = Protocol
-    fieldsets = (FieldSet('description'),)
+    fieldsets = (FieldSet('carried_by', 'description'),)
     nullable_fields = ('description',)
 
 
 class ProtocolImportForm(OrganizationalModelImportForm):
     slug = SlugField()
+    carried_by = CSVChoiceField(label=_('Carried by'), choices=CarriedByChoices, required=False)
 
     class Meta:
         model = Protocol
-        fields = ('name', 'slug', 'default_ports', 'description', 'owner', 'comments', 'tags')
+        fields = ('name', 'slug', 'carried_by', 'default_ports', 'description', 'owner', 'comments', 'tags')
 
 
 class ProtocolFilterForm(OrganizationalModelFilterSetForm):
     model = Protocol
+    fieldsets = (FieldSet('q', 'filter_id', 'tag'), FieldSet('carried_by', name=_('Protocol')))
+    carried_by = forms.MultipleChoiceField(label=_('Carried by'), choices=CarriedByChoices, required=False)
     tag = TagFilterField(model)
 
 
 #
-# OT systems
+# OT systems. Adding and editing one is in steps/.
 #
-
-class OTSystemForm(TenancyForm, PrimaryModelForm):
-    kind = DynamicModelChoiceField(
-        label=_('Type'), queryset=SystemKind.objects.all(), required=False, quick_add=True,
-    )
-    site = DynamicModelChoiceField(label=_('Site'), queryset=Site.objects.all(), selector=True)
-    location = DynamicModelChoiceField(
-        label=_('Location'), queryset=Location.objects.all(), required=False, query_params={'site_id': '$site'},
-    )
-    vendor = DynamicModelChoiceField(
-        label=_('Vendor'), queryset=Manufacturer.objects.all(), required=False, quick_add=True,
-    )
-    internal_network = DynamicModelChoiceField(
-        label=_('Internal network'), queryset=VRF.objects.all(), required=False,
-        help_text=_('The local network inside the machine, documented as a VRF.'),
-    )
-    gateway = DynamicModelChoiceField(
-        label=_('Gateway'), queryset=Device.objects.all(), required=False, selector=True,
-        help_text=_('The device that connects the internal network to the plant network.'),
-    )
-    devices = DynamicModelMultipleChoiceField(
-        label=_('Devices'), queryset=Device.objects.all(), required=False, selector=True,
-    )
-    virtual_machines = DynamicModelMultipleChoiceField(
-        label=_('Virtual machines'), queryset=VirtualMachine.objects.all(), required=False, selector=True,
-    )
-    operating_notes = forms.CharField(
-        label=_('Operating notes'), required=False, widget=forms.Textarea(attrs={'rows': 6}),
-        help_text=_('How to start, stop and use the system, and who to contact.') + ' ' + MARKDOWN_HELP,
-    )
-    recovery_notes = forms.CharField(
-        label=_('Recovery notes'), required=False, widget=forms.Textarea(attrs={'rows': 4}),
-        help_text=_('Where to find backups, installation media and licenses.') + ' ' + MARKDOWN_HELP,
-    )
-    comments = CommentField()
-
-    fieldsets = (
-        FieldSet('name', 'kind', 'status', 'criticality', 'description', 'tags', name=_('OT system')),
-        FieldSet('site', 'location', name=_('Location')),
-        FieldSet('vendor', 'vendor_support', name=_('Vendor')),
-        FieldSet('devices', 'virtual_machines', 'internal_network', 'gateway', name=_('Members and network')),
-        FieldSet('operating_notes', 'recovery_notes', name=_('Notes')),
-        FieldSet('tenant_group', 'tenant', name=_('Tenancy')),
-    )
-
-    class Meta:
-        model = OTSystem
-        fields = (
-            'name', 'kind', 'status', 'criticality', 'site', 'location', 'vendor', 'vendor_support',
-            'internal_network', 'gateway', 'devices', 'virtual_machines', 'operating_notes', 'recovery_notes',
-            'tenant_group', 'tenant', 'description', 'owner', 'comments', 'tags',
-        )
-
-    def clean(self):
-        super().clean()
-        system = self.instance
-        devices = self.cleaned_data.get('devices') or []
-        taken = _in_use_by_other('device', devices, OTSystem.devices.through.objects, system)
-        if taken.exists():
-            names = ', '.join(f'{Device.objects.get(pk=row.device_id)} ({row.system})' for row in taken)
-            self.add_error('devices', _('These objects already belong to another system: {names}').format(names=names))
-        vms = self.cleaned_data.get('virtual_machines') or []
-        taken = _in_use_by_other('virtual_machine', vms, OTSystem.virtual_machines.through.objects, system)
-        if taken.exists():
-            names = ', '.join(
-                f'{VirtualMachine.objects.get(pk=row.virtual_machine_id)} ({row.system})' for row in taken
-            )
-            self.add_error('virtual_machines', _('These objects already belong to another system: '
-                                                 '{names}').format(names=names))
-        return self.cleaned_data
-
 
 class OTSystemBulkEditForm(PrimaryModelBulkEditForm):
     kind = DynamicModelChoiceField(label=_('Type'), queryset=SystemKind.objects.all(), required=False)
@@ -310,29 +235,18 @@ class OTSystemFilterForm(TenancyFilterForm, PrimaryModelFilterSetForm):
     tag = TagFilterField(model)
 
 
-class InternalNetworkForm(forms.Form):
-    """Make a system's internal network: a VRF, its prefix, and the prefix's zone, in one step."""
-    vrf_name = forms.CharField(label=_('VRF name'), max_length=100)
-    prefix = forms.CharField(label=_('Prefix'), help_text=_('For example, 192.168.1.0/24'))
-    zone = DynamicModelChoiceField(
-        label=_('Zone'), queryset=Zone.objects.all(), required=False,
-        help_text=_('The zone for the prefix. This is usually the cell where the machine is located.'),
-    )
-
-    def clean_prefix(self):
-        import netaddr
-
-        try:
-            return netaddr.IPNetwork(self.cleaned_data['prefix']).cidr
-        except (netaddr.AddrFormatError, ValueError):
-            raise forms.ValidationError(_('This is not a valid prefix.'))
-
-
 class FindingFilterForm(forms.Form):
     """Filters for the plant-wide Findings list."""
     site = DynamicModelChoiceField(label=_('Site'), queryset=Site.objects.all(), required=False)
     zone = DynamicModelChoiceField(label=_('Zone'), queryset=Zone.objects.all(), required=False)
+    key = forms.ChoiceField(label=_('Finding'), choices=(), required=False)
     system = DynamicModelChoiceField(label=_('OT system'), queryset=OTSystem.objects.all(), required=False)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        from .findings import FINDINGS
+
+        self.fields['key'].choices = add_blank_choice([(finding.key, finding.label) for finding in FINDINGS])
 
 
 class AddToSystemForm(forms.Form):
@@ -430,20 +344,24 @@ class ConduitForm(PrimaryModelForm):
 
     fieldsets = (
         FieldSet('zone_a', 'zone_b', 'name', 'description', 'tags', name=_('Conduit')),
-        FieldSet('enforced_by', 'policy', name=_('Enforcement')),
+        FieldSet('enforced_by', 'unfiltered', 'policy', name=_('Enforcement')),
     )
 
     class Meta:
         model = Conduit
-        fields = ('name', 'zone_a', 'zone_b', 'enforced_by', 'policy', 'description', 'owner', 'comments', 'tags')
+        fields = (
+            'name', 'zone_a', 'zone_b', 'enforced_by', 'unfiltered', 'policy', 'description', 'owner', 'comments',
+            'tags',
+        )
 
 
 class ConduitBulkEditForm(PrimaryModelBulkEditForm):
+    unfiltered = forms.NullBooleanField(label=_('No firewall'), required=False, widget=BulkEditNullBooleanSelect())
     policy = forms.CharField(label=_('Policy'), max_length=200, required=False)
     description = forms.CharField(label=_('Description'), max_length=200, required=False)
 
     model = Conduit
-    fieldsets = (FieldSet('policy', 'description'),)
+    fieldsets = (FieldSet('unfiltered', 'policy', 'description'),)
     nullable_fields = ('policy', 'description', 'comments')
 
 
@@ -457,15 +375,23 @@ class ConduitImportForm(PrimaryModelImportForm):
 
     class Meta:
         model = Conduit
-        fields = ('name', 'zone_a', 'zone_b', 'enforced_by', 'policy', 'description', 'owner', 'comments', 'tags')
+        fields = (
+            'name', 'zone_a', 'zone_b', 'enforced_by', 'unfiltered', 'policy', 'description', 'owner', 'comments',
+            'tags',
+        )
 
 
 class ConduitFilterForm(PrimaryModelFilterSetForm):
     model = Conduit
-    fieldsets = (FieldSet('q', 'filter_id', 'tag'), FieldSet('zone_id', 'enforced_by_id', name=_('Conduit')))
+    fieldsets = (
+        FieldSet('q', 'filter_id', 'tag'), FieldSet('zone_id', 'enforced_by_id', 'unfiltered', name=_('Conduit')),
+    )
     zone_id = DynamicModelMultipleChoiceField(label=_('Zone'), queryset=Zone.objects.all(), required=False)
     enforced_by_id = DynamicModelMultipleChoiceField(
         label=_('Enforced by'), queryset=Device.objects.all(), required=False,
+    )
+    unfiltered = forms.NullBooleanField(
+        label=_('No firewall'), required=False, widget=forms.Select(choices=BOOLEAN_WITH_BLANK_CHOICES),
     )
     tag = TagFilterField(model)
 
@@ -481,6 +407,14 @@ class FlowFormBase(GenericObjectFormMixin, PrimaryModelForm):
     data flow whose purpose is remote access.
     """
     protocol = DynamicModelChoiceField(label=_('Protocol'), queryset=Protocol.objects.all(), quick_add=True)
+    source_zone = DynamicModelChoiceField(
+        label=_('Zone'), queryset=Zone.objects.all(), required=False,
+        help_text=_('Only for a source that is entered as a name. Leave blank if the zone is not known.'),
+    )
+    target_zone = DynamicModelChoiceField(
+        label=_('Zone'), queryset=Zone.objects.all(), required=False,
+        help_text=_('Only for a target that is entered as a name. Leave blank if the zone is not known.'),
+    )
     source = GenericObjectChoiceField(
         label=_('Source'), content_type_queryset=flow_end_types(), selector=True, hx_target_id='source',
         required=False, help_text=_('The side that starts the connection.'),
@@ -536,8 +470,8 @@ class DataFlowForm(FlowFormBase):
     )
 
     fieldsets = (
-        FieldSet('source', 'source_external', name=_('Source'), html_id='source'),
-        FieldSet('target', 'target_external', name=_('Connects to'), html_id='target'),
+        FieldSet('source', 'source_external', 'source_zone', name=_('Source'), html_id='source'),
+        FieldSet('target', 'target_external', 'target_zone', name=_('Connects to'), html_id='target'),
         FieldSet('protocol', 'ports', 'direction', name=_('Using')),
         FieldSet('purpose', 'needed_for_production', name=_('For')),
         FieldSet('via', 'path', name=_('Path'), html_id='path'),
@@ -548,7 +482,8 @@ class DataFlowForm(FlowFormBase):
     class Meta:
         model = DataFlow
         fields = (
-            'source_external', 'target_external', 'target_address', 'protocol', 'ports', 'direction', 'purpose',
+            'source_external', 'source_zone', 'target_external', 'target_zone', 'target_address', 'protocol', 'ports',
+            'direction', 'purpose',
             'needed_for_production', 'status', 'description', 'owner', 'comments', 'tags',
         )
 
@@ -583,7 +518,7 @@ class RemoteAccessForm(FlowFormBase):
     )
 
     fieldsets = (
-        FieldSet('source', 'source_external', name=_('Who connects'), html_id='source'),
+        FieldSet('source', 'source_external', 'source_zone', name=_('Who connects'), html_id='source'),
         FieldSet('target', name=_('Target'), html_id='target'),
         FieldSet('via', 'path', name=_('Path'), html_id='path'),
         FieldSet('access_method', 'access_enabled', 'procedure', name=_('Access')),
@@ -593,13 +528,16 @@ class RemoteAccessForm(FlowFormBase):
     class Meta:
         model = DataFlow
         fields = (
-            'source_external', 'protocol', 'ports', 'access_method', 'access_enabled', 'procedure', 'status',
+            'source_external', 'source_zone', 'protocol', 'ports', 'access_method', 'access_enabled', 'procedure',
+            'status',
             'description', 'owner', 'comments', 'tags',
         )
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.instance.purpose = PurposeChoices.REMOTE_ACCESS
+        # What is reached is in NetBox.
+        del self.fields['target_zone']
         self.fields['source_external'].label = _('External source name')
         self.fields['source_external'].help_text = _('For example, the support portal of the vendor.')
 
@@ -636,6 +574,14 @@ class DataFlowImportForm(PrimaryModelImportForm):
                     'plant (source_external)'),
     )
     target_type = CSVContentTypeField(label=_('Target type'), queryset=flow_end_types(), required=False)
+    source_zone = CSVModelChoiceField(
+        label=_('Source zone'), queryset=Zone.objects.all(), to_field_name='name', required=False,
+        help_text=_('Zone of source_external'),
+    )
+    target_zone = CSVModelChoiceField(
+        label=_('Target zone'), queryset=Zone.objects.all(), to_field_name='name', required=False,
+        help_text=_('Zone of target_external'),
+    )
     protocol = CSVModelChoiceField(label=_('Protocol'), queryset=Protocol.objects.all(), to_field_name='name')
     direction = CSVChoiceField(label=_('Data direction'), choices=DirectionChoices, required=False)
     purpose = CSVChoiceField(label=_('Purpose'), choices=PurposeChoices)
@@ -651,8 +597,9 @@ class DataFlowImportForm(PrimaryModelImportForm):
     class Meta:
         model = DataFlow
         fields = (
-            'source_type', 'source_id', 'source_external', 'target_type', 'target_id', 'target_external', 'protocol',
-            'ports', 'direction', 'purpose', 'needed_for_production', 'access_method', 'access_enabled', 'procedure',
+            'source_type', 'source_id', 'source_external', 'source_zone', 'target_type', 'target_id',
+            'target_external', 'target_zone', 'protocol', 'ports', 'direction', 'purpose', 'needed_for_production',
+            'access_method', 'access_enabled', 'procedure',
             'status', 'description', 'owner', 'comments', 'tags',
         )
 
@@ -679,7 +626,8 @@ class DataFlowFilterForm(PrimaryModelFilterSetForm):
     fieldsets = (
         FieldSet('q', 'filter_id', 'tag'),
         FieldSet(
-            'system_id', 'protocol_id', 'port', 'purpose', 'needed_for_production', 'outside', name=_('Data exchange'),
+            'system_id', 'protocol_id', 'port', 'purpose', 'needed_for_production', 'outside', 'attention',
+            name=_('Data exchange'),
         ),
         FieldSet('access_method', 'access_enabled', name=_('Remote Access')),
         FieldSet('conduit_id', 'status', name=_('Details')),
@@ -696,8 +644,11 @@ class DataFlowFilterForm(PrimaryModelFilterSetForm):
         label=_('Required for production'), required=False, widget=forms.Select(choices=BOOLEAN_WITH_BLANK_CHOICES),
     )
     outside = forms.NullBooleanField(
-        label=_('Has an end outside the plant'), required=False,
+        label=_('Has an end entered as a name'), required=False,
         widget=forms.Select(choices=BOOLEAN_WITH_BLANK_CHOICES),
+    )
+    attention = forms.NullBooleanField(
+        label=_('Needs attention'), required=False, widget=forms.Select(choices=BOOLEAN_WITH_BLANK_CHOICES),
     )
     access_method = forms.MultipleChoiceField(label=_('Access method'), choices=AccessMethodChoices, required=False)
     access_enabled = forms.MultipleChoiceField(

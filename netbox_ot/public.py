@@ -17,7 +17,7 @@ only looked up when a function is called.
 """
 from django.dispatch import Signal
 
-__all__ = ('API_VERSION', 'dependency_links', 'links_changed', 'members', 'system_of')
+__all__ = ('API_VERSION', 'dependency_links', 'links_changed', 'members', 'system_of', 'systems_of')
 
 #: Raised only on a breaking change to this module.
 API_VERSION = 1
@@ -47,17 +47,22 @@ def dependency_links(since=None):
 
 
 def system_of(obj):
-    """The OT system a device or virtual machine belongs to, or None."""
+    """The OT system a device or virtual machine belongs to, or None. The first by name when it is in several."""
+    return next(iter(systems_of(obj)), None)
+
+
+def systems_of(obj):
+    """Every OT system a device or virtual machine belongs to, by name."""
     from dcim.models import Device
     from virtualization.models import VirtualMachine
 
     from .models import OTSystem
 
     if isinstance(obj, Device):
-        return OTSystem.objects.filter(device_memberships__device=obj).first()
+        return list(OTSystem.objects.filter(devices=obj).order_by('name'))
     if isinstance(obj, VirtualMachine):
-        return OTSystem.objects.filter(vm_memberships__virtual_machine=obj).first()
-    return None
+        return list(OTSystem.objects.filter(virtual_machines=obj).order_by('name'))
+    return []
 
 
 def members(system):

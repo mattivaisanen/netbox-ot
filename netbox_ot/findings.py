@@ -13,6 +13,10 @@ key is never renamed.
                               stopping there (no via in the DMZ)
     ot.conduit_skips_level    a conduit joins the plant floor (levels 0 to 3)
                               straight to a level above the DMZ
+    ot.flow_end_without_zone  an end of a data flow has no zone, so its path
+                              can't be checked
+    ot.conduit_without_firewall  nobody has said which firewall a conduit
+                              passes, or that there is none
     ot.vendor_support_ended   an OT system's vendor support has ended
     ot.knowledge_name_only    an OT system is known by name only: no members,
                               no data flows, no operating or recovery notes
@@ -29,7 +33,7 @@ from tenancy.models import ContactAssignment
 
 from . import settings
 from .choices import FlowStatusChoices, VendorSupportChoices
-from .models import Conduit, DataFlow, OTSystem
+from .models import Conduit, DataFlow, OTSystem, with_ends
 from .paths import passed_dmz, skips_level
 from .zones import ZoneResolver
 
@@ -37,6 +41,8 @@ FLOW_WITHOUT_CONDUIT = 'ot.flow_without_conduit'
 CONDUIT_MISMATCH = 'ot.conduit_mismatch'
 PASSES_DMZ = 'ot.passes_dmz'
 CONDUIT_SKIPS_LEVEL = 'ot.conduit_skips_level'
+FLOW_END_WITHOUT_ZONE = 'ot.flow_end_without_zone'
+CONDUIT_WITHOUT_FIREWALL = 'ot.conduit_without_firewall'
 VENDOR_SUPPORT_ENDED = 'ot.vendor_support_ended'
 KNOWLEDGE_NAME_ONLY = 'ot.knowledge_name_only'
 NO_OWNER = 'ot.no_owner'
@@ -62,12 +68,17 @@ def _path_text(conduits, name):
     return ' › '.join(name(conduit) for conduit in conduits)
 
 
-def flow_findings(route, name=str):
+def flow_findings(flow, route, name=str):
     """
-    (key, detail) for each finding of one flow's paths.Route. `name` gives the
+    (key, detail) for each finding of one flow and its paths.Route. `name` gives the
     text for a zone or conduit; Access.name leaves out what a user may not view.
     """
     found = []
+    if route.on_network and not route.ends_known:
+        ends = [label for label, zones in (
+            (flow.source_label, route.waypoints[0]), (flow.target_label, route.waypoints[-1]),
+        ) if not zones]
+        found.append((FLOW_END_WITHOUT_ZONE, _('No zone: {ends}.').format(ends=', '.join(ends))))
     if route.needed and not (route.is_confirmed and route.fits):
         source, target = _zone_names(route.waypoints[0], name), _zone_names(route.waypoints[-1], name)
         if route.is_confirmed:
@@ -83,10 +94,9 @@ def flow_findings(route, name=str):
                 source=source, target=target,
             )))
     if dmz := passed_dmz(route.legs()):
-        found.append((PASSES_DMZ, _('The data flow goes through {zones} without stopping there. Set "Via" to '
-                                    'a proxy or jump host in that zone.').format(
-            zones=_zone_names(dmz, name),
-        )))
+        detail = _('The data flow goes through {zones} without stopping there. Enter the proxy or jump host in '
+                   'that zone.')
+        found.append((PASSES_DMZ, detail.format(zones=_zone_names(dmz, name))))
     return found
 
 
@@ -97,11 +107,11 @@ def check_flows(flows=None, resolver=None, name=str):
     """
     if flows is None:
         flows = DataFlow.objects.exclude(status=FlowStatusChoices.RETIRED)
-    flows = list(flows.select_related('target_address', 'protocol').prefetch_related('source', 'target', 'via'))
+    flows = list(with_ends(flows))
     resolver = resolver or ZoneResolver()
     resolver.prime_flows(flows)
     for flow in flows:
-        for key, detail in flow_findings(resolver.route(flow), name):
+        for key, detail in flow_findings(flow, resolver.route(flow), name):
             yield flow, key, detail
 
 
@@ -139,6 +149,18 @@ def conduits_skipping_level():
     ]
 
 
+def conduits_without_firewall():
+    return [(conduit, '') for conduit in Conduit.objects.filter(enforced_by=None, unfiltered=False)]
+
+
+def conduit_findings(conduit):
+    """Finding keys that apply to one conduit."""
+    keys = [CONDUIT_SKIPS_LEVEL] if skips_level(conduit) else []
+    if not conduit.unfiltered and not conduit.enforced_by.exists():
+        keys.append(CONDUIT_WITHOUT_FIREWALL)
+    return keys
+
+
 def _systems(**filters):
     return [(system, '') for system in OTSystem.objects.filter(**filters)]
 
@@ -166,6 +188,16 @@ FINDINGS = (
         conduits_skipping_level,
     ),
     Finding(
+        FLOW_END_WITHOUT_ZONE, _('No zone'), DataFlow,
+        _('An end of a data flow has no zone, so the firewalls that it passes through cannot be checked.'),
+        lambda: _flows_with(FLOW_END_WITHOUT_ZONE),
+    ),
+    Finding(
+        CONDUIT_WITHOUT_FIREWALL, _('Unknown firewall'), Conduit,
+        _('The conduit has no firewall, and it is not recorded that there is none.'),
+        conduits_without_firewall,
+    ),
+    Finding(
         VENDOR_SUPPORT_ENDED, _('Vendor support ended'), OTSystem,
         _("The vendor no longer supports the system."),
         lambda: _systems(vendor_support=VendorSupportChoices.ENDED),
@@ -181,6 +213,11 @@ FINDINGS = (
         lambda: [(system, '') for system in systems_without_owner()],
     ),
 )
+
+#: Findings about the network itself, shown in red. The rest is documentation still to write.
+PROBLEMS = frozenset((
+    FLOW_WITHOUT_CONDUIT, PASSES_DMZ, CONDUIT_SKIPS_LEVEL, VENDOR_SUPPORT_ENDED,
+))
 
 BY_KEY = {finding.key: finding for finding in FINDINGS}
 
@@ -210,6 +247,10 @@ class OpenFinding:
     @property
     def label(self):
         return label(self.key)
+
+    @property
+    def is_problem(self):
+        return self.key in PROBLEMS
 
 
 def as_rows(rows):

@@ -2,6 +2,7 @@
 from django.test import TestCase
 
 from .. import public
+from ..models import OTSystem
 from .utils import Plant, flow
 
 
@@ -15,6 +16,10 @@ class PublicTests(TestCase):
     def test_system_of_and_members(self):
         self.assertEqual(public.system_of(self.plant.plc), self.plant.machine)
         self.assertIsNone(public.system_of(self.plant.server))
+        # A shared server can be in several systems.
+        second = OTSystem.objects.create(name='M2', site=self.plant.site)
+        second.devices.add(self.plant.gateway)
+        self.assertEqual(list(public.systems_of(self.plant.gateway)), [self.plant.machine, second])
         self.assertEqual(set(public.members(self.plant.machine)), {self.plant.plc, self.plant.gateway})
 
     def test_dependency_links_are_production_flows(self):

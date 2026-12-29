@@ -1,0 +1,17 @@
+{% load helpers i18n %}
+{% comment %}
+The zone of a new network or name: picked, or made here. Every row posts all
+three fields, also while it shows no question.
+{% endcomment %}
+{% if row.asks_zone %}
+  {% include 'netbox_ot/steps/cell.html' with field=row.zone %}
+  <div class="{% if row.is_new_zone %}d-flex gap-2 mt-2{% else %}d-none{% endif %}">
+    <div>{% include 'netbox_ot/steps/cell.html' with field=row.zone_name %}</div>
+    <div>{% include 'netbox_ot/steps/cell.html' with field=row.zone_level %}</div>
+  </div>
+{% else %}
+  <input type="hidden" name="{{ row.section }}-zone" value="unset">
+  <input type="hidden" name="{{ row.section }}-zone_name" value="">
+  <input type="hidden" name="{{ row.section }}-zone_level" value="">
+  <span class="form-control-plaintext">{% if row.in_zone %}{{ row.in_zone|linkify }}{% else %}<span class="text-secondary">{{ row.zone_note }}</span>{% endif %}</span>
+{% endif %}
