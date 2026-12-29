@@ -2,7 +2,7 @@
 from django.test import TestCase
 
 from .. import findings
-from ..models import Conduit, DataFlow, Zone
+from ..models import Conduit, DataFlow, Protocol, Zone
 from ..paths import in_order
 from ..zones import ZoneResolver
 from .utils import Plant, flow
@@ -69,13 +69,25 @@ class ZoneTests(TestCase):
         found = [obj for obj, _detail in findings.BY_KEY[findings.CONDUIT_SKIPS_LEVEL].find()]
         self.assertEqual(found, [hole])
 
-    def test_end_outside_the_plant_is_in_the_outside_zone(self):
+    def test_name_as_an_end_has_the_zone_picked_for_it(self):
         data_flow = flow(None, self.plant.gateway, source_external='Vendor portal', purpose='remote_access')
-        # No zone is at the Outside level yet: nothing to judge.
-        self.assertEqual(keys(data_flow), [])
-        self.plant.internet.level = 'outside'
-        self.plant.internet.save()
+        self.assertEqual(keys(data_flow), [findings.FLOW_END_WITHOUT_ZONE])
+        data_flow.source_zone = self.plant.internet
+        data_flow.save()
         self.assertEqual(keys(data_flow), [findings.FLOW_WITHOUT_CONDUIT])
+
+    def test_what_the_network_does_not_carry_passes_no_zones(self):
+        data_flow = flow(None, self.plant.gateway, source_external='USB stick', purpose='file_transfer')
+        data_flow.protocol = Protocol.objects.create(name='By hand', slug='by-hand', carried_by='hand')
+        data_flow.save()
+        self.assertEqual(keys(data_flow), [])
+
+    def test_conduit_needs_a_firewall_or_says_there_is_none(self):
+        conduit = Conduit.objects.create(name='C1', zone_a=self.plant.cell, zone_b=self.plant.operations)
+        finding = findings.BY_KEY[findings.CONDUIT_WITHOUT_FIREWALL]
+        self.assertEqual([obj for obj, _detail in finding.find()], [conduit])
+        Conduit.objects.update(unfiltered=True)
+        self.assertEqual(finding.find(), [])
 
     def test_flow_inside_one_zone_needs_no_conduit(self):
         data_flow = flow(self.plant.gateway, self.plant.plc)

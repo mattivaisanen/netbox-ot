@@ -1,0 +1,8 @@
+{% comment %}The first cells of a connection or remote access line: who, to what, over what.{% endcomment %}
+<td>
+  {{ row.ref }}{{ row.source_ref }}{{ row.target_ref }}
+  {% include 'netbox_ot/steps/cell.html' with field=row.source %}
+  {% for problem in row.non_field_errors %}<div class="form-text text-danger" role="alert">{{ problem }}</div>{% endfor %}
+</td>
+<td>{% include 'netbox_ot/steps/cell.html' with field=row.target %}</td>
+<td>{% include 'netbox_ot/steps/cell.html' with field=row.protocol %}</td>

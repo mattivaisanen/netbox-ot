@@ -1,5 +1,45 @@
 # Changelog
 
+## Unreleased
+
+New:
+
+- **Document a System**: five steps (System, Devices, Connections,
+  Contacts and Notes, Check) that also change a system later. Devices,
+  locations, addresses, networks, zones, firewalls, protocols and contacts
+  that are not in NetBox are added where they are entered.
+- **Copy from** and **Then Next System** for similar machines, or for
+  machines at the same location.
+- The system page is one page: connections drawn through the zones and
+  firewalls they pass, devices, contacts, notes and
+  **Missing Information**.
+- **Plant**: the zone map with the open findings and all remote
+  access.
+- Most findings can be corrected in the list: enter a firewall, jump host or owner, or
+  confirm a path.
+- A device or virtual machine can be in several OT systems.
+- Protocols say how they are carried: network, serial or fieldbus, or by
+  hand. USB stick, Serial and Fieldbus are added to the list.
+- A data flow end that is entered as a name can have a zone.
+- A conduit can say that there is no firewall.
+- New findings: a flow end without a zone, and a conduit whose firewall is
+  unknown.
+- `systems_of()` in `netbox_ot.public`, and `source_zone`, `target_zone`,
+  `carried_by` and `unfiltered` in the REST API.
+
+Changed:
+
+- Topology is now Plant, and Remote Access is a tab in Data Flows. The old
+  addresses still work.
+- When upgrading, data flow ends that are entered as names get the zone at
+  the External level. For new ones, a zone is suggested.
+
+Removed:
+
+- The Network, Topology, Data flows and Remote access tabs on systems, the
+  **Documentation Status** card and **Create Internal Network**. The system
+  page and the steps cover them.
+
 ## 0.1.0 (2026-12-22)
 
 New:
