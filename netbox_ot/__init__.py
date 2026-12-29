@@ -10,7 +10,7 @@ class NetBoxOTConfig(PluginConfig):
     name = 'netbox_ot'
     verbose_name = 'OT'
     description = 'OT systems, zones, conduits, data flows and remote access, with findings and an audit report.'
-    version = '0.2.0b1'
+    version = '0.2.0'
     author = 'Matti'
     base_url = 'ot'
     # The oldest NetBox release the tests run on.

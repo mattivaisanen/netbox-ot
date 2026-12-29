@@ -42,7 +42,7 @@ auditor's questions about it.
 In NetBox's virtual environment:
 
 ```bash
-pip install git+https://github.com/mattivaisanen/netbox-ot.git@v0.1.0
+pip install git+https://github.com/mattivaisanen/netbox-ot.git@v0.2.0
 ```
 
 Add it to `configuration.py`:

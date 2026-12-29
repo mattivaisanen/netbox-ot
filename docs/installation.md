@@ -6,7 +6,7 @@
 
    ```bash
    source /opt/netbox/venv/bin/activate
-   pip install git+https://github.com/mattivaisanen/netbox-ot.git@v0.1.0
+   pip install git+https://github.com/mattivaisanen/netbox-ot.git@v0.2.0
    ```
 
    To keep it across NetBox upgrades, add the same line to
@@ -75,11 +75,12 @@ sudo systemctl restart netbox netbox-rq
 
 ### Going back from 0.2 to 0.1
 
-Undo the database changes while 0.2 is still installed, then install 0.1:
+Undo the database changes while 0.2 is still installed, then install 0.1.
+It has no release of its own, so it is installed from its commit:
 
 ```bash
 python manage.py migrate netbox_ot 0012
-pip install git+https://github.com/mattivaisanen/netbox-ot.git@v0.1.0
+pip install git+https://github.com/mattivaisanen/netbox-ot.git@2e990c1794322e4092649e61d49963b53a916285
 ```
 
 Systems, zones, conduits and data flows are kept. Lost are what 0.1 has no
