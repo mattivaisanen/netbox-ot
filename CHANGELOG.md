@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 (2026-12-29)
+
+The first published release. It includes everything in 0.1.0 below.
 
 New:
 
@@ -15,8 +17,8 @@ New:
   **Missing Information**.
 - **Plant**: the zone map with the open findings and all remote
   access.
-- Most findings can be corrected in the list: enter a firewall, jump host or owner, or
-  confirm a path.
+- Most findings can be corrected in the list: enter a firewall, jump host
+  or owner, or confirm a path.
 - A device or virtual machine can be in several OT systems.
 - Protocols say how they are carried: network, serial or fieldbus, or by
   hand. USB stick, Serial and Fieldbus are added to the list.
@@ -40,7 +42,7 @@ Removed:
   **Documentation Status** card and **Create Internal Network**. The system
   page and the steps cover them.
 
-## 0.1.0 (2026-12-22)
+## 0.1.0 (2026-12-22, not published)
 
 New:
 
